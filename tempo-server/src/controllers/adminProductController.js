@@ -13,6 +13,7 @@ const PRODUCT_SELECT = {
   barcode: true,
   parentId: true,
   category: true,
+  brand: true,
   nameTh: true,
   nameEn: true,
   descriptionTh: true,
@@ -143,11 +144,16 @@ function readProductInput(body, { partial = false } = {}) {
 
   // 4. Category (TEXTBOOK | INSTRUMENT | ACCESSORY | OTHER)
   if (!partial || has("category")) {
-    const category = clean(body.category) || "TEXT_BOOK";
+    const category = clean(body.category) || "TEXTBOOK";
     if (!PRODUCT_CATEGORIES.includes(category)) {
       return { error: { code: "INVALID_PRODUCT_CATEGORY" } };
     }
     data.category = category;
+  }
+
+  // Optinal Brand / Publisher
+  if (!partial || has("brand")) {
+    data.brand = clean(body.brand);
   }
 
   // 5. Optional parent product ID (null = Main Product / Group)
@@ -192,7 +198,7 @@ function readProductInput(body, { partial = false } = {}) {
     data.isVat = Boolean(body.isVat);
   }
 
-  // Highlight flag & Sort Order (default 999)
+  // 9. Highlight flag & Sort Order (default 999)
   if (!partial || has("isHighlighted")) {
     data.isHighlighted = Boolean(body.isHighlighted);
   }
@@ -272,6 +278,7 @@ export async function getProductFormOptions(req, res) {
         barcode: true,
         parentId: true,
         category: true,
+        brand: true,
         nameTh: true,
         nameEn: true,
         isVat: true,
@@ -308,6 +315,7 @@ export async function listProducts(req, res) {
       where.OR = [
         { code: { contains: q, mode: "insensitive" } },
         { barcode: { contains: q, mode: "insensitive" } },
+        { brand: { contains: q, mode: "insensitive" } },
         { nameTh: { contains: q, mode: "insensitive" } },
         { nameEn: { contains: q, mode: "insensitive" } },
       ];

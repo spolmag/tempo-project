@@ -147,3 +147,77 @@ export function formatBaht(amount) {
   if (Number.isNaN(num)) return null;
   return `${num.toLocaleString("en-US")} ฿`;
 }
+
+export const PRODUCT_CATEGORIES = [
+  "TEXTBOOK",
+  "INSTRUMENT",
+  "ACCESSORY",
+  "OTHER",
+];
+
+export const PRODUCT_CATEGORY_LABELS = {
+  th: {
+    TEXTBOOK: "หนังสือเรียน",
+    INSTRUMENT: "เครื่องดนตรี",
+    ACCESSORY: "อุปกรณ์เสริม",
+    OTHER: "อื่นๆ",
+  },
+  en: {
+    TEXTBOOK: "Textbook",
+    INSTRUMENT: "Instrument",
+    ACCESSORY: "Accessory",
+    OTHER: "Other",
+  },
+};
+
+export function productCategoryLabel(category, lang = "th") {
+  return PRODUCT_CATEGORY_LABELS[lang]?.[category] ?? category;
+}
+
+export function productName(product, lang = "th") {
+  if (!product) return "-";
+  return lang === "th" ? product.nameTh : product.nameEn;
+}
+
+export function productUnit(product, lang = "th") {
+  if (!product) return "";
+  return (
+    (lang === "th" ? product.unitTh : product.unitEn) ||
+    product.unitTh ||
+    product.unitEn ||
+    ""
+  );
+}
+
+// Format Decimal?number baht (shows up to 2 decimal places when satang exists)
+export function formatDecimalBaht(amount) {
+  if (amount === null || amount === undefined || amount === "") return null;
+  const num = Number(amount);
+  if (Number.isNaN(num)) return null;
+  return `${num.toLocaleString("en-US", {
+    minimumFractionDigits: Number.isInteger(num) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })} ฿`;
+}
+
+// Calculate Pre-VAT, VAT amount, and Net (Incl. VAT) from a Pre-Vat price
+export function calcVatBreakdown(preVatAmount, isVat = false, vatRate = 7) {
+  if (
+    preVatAmount === null ||
+    preVatAmount === undefined ||
+    preVatAmount === ""
+  ) {
+    return null;
+  }
+  const base = Number(preVatAmount);
+  if (!Number.isFinite(base)) return null;
+  const rate = isVat ? Number(vatRate || 0) : 0;
+  const vatAmount = Math.round(base * rate) / 100;
+  const totalAmount = Math.round((base + vatAmount) * 100) / 100;
+  return {
+    base,
+    vatRate: rate,
+    vatAmount,
+    totalAmount,
+  };
+}

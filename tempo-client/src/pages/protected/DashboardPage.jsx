@@ -32,6 +32,13 @@ const CARDS = [
     ready: true,
   },
   {
+    key: "products",
+    icon: "📚",
+    to: "/admin/products",
+    roles: ["ADMIN"],
+    ready: true,
+  },
+  {
     key: "classes",
     icon: "🎹",
     to: "/teacher/classes",
@@ -64,6 +71,10 @@ const TEXT = {
         title: "คอร์สเรียน",
         desc: "เพิ่ม, แก้ไขคอร์สหลัก-คอร์สย่อย ค่าเรียน ค่าสอนครู",
       },
+      products: {
+        title: "สินค้า, หนังสือ-อุปกรณ์การเรียน",
+        desc: "เพิ่ม, แก้ไขสินค้า-หนังสือ-อุปกรณ์การเรียน, ราคาทุน, ราคาขาย, VAT",
+      },
       classes: {
         title: "คลาสเรียน",
         desc: "ตารางคลาส-รายชื่อนักเรียน",
@@ -92,6 +103,10 @@ const TEXT = {
       courses: {
         title: "Courses",
         desc: "Add and edit main courses, sub-courses, tuition fees, and teacher pay rates",
+      },
+      products: {
+        title: "Products & Textbooks",
+        desc: "Add and edit instruments, textbooks, accessories, cost/selling price, and VAT",
       },
       classes: {
         title: "My class",

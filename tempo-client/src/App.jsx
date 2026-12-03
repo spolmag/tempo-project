@@ -30,6 +30,9 @@ import ZoneEditPage from "./pages/protected/admin/ZoneEditPage.jsx";
 import CourseListPage from "./pages/protected/admin/CourseListPage.jsx";
 import CourseCreatePage from "./pages/protected/admin/CourseCreatePage.jsx";
 import CourseEditPage from "./pages/protected/admin/CourseEditPage.jsx";
+import ProductListPage from "./pages/protected/admin/ProductListPage.jsx";
+import ProductCreatePage from "./pages/protected/admin/ProductCreatePage.jsx";
+import ProductEditPage from "./pages/protected/admin/ProductEditPage.jsx";
 
 // Temporary pages until the real ones are built
 function PlaceholderPage({ title, text }) {
@@ -202,6 +205,7 @@ export default function App() {
               }
             />
           </Route>
+
           {/* Admin only */}
           <Route element={<ProtectedRoute user={user} roles={["ADMIN"]} />}>
             <Route
@@ -251,6 +255,18 @@ export default function App() {
             <Route
               path="/admin/courses/:id/edit"
               element={<CourseEditPage lang={lang} />}
+            />
+            <Route
+              path="/admin/products"
+              element={<ProductListPage lang={lang} />}
+            />
+            <Route
+              path="/admin/products/new"
+              element={<ProductCreatePage lang={lang} />}
+            />
+            <Route
+              path="/admin/products/:id/edit"
+              element={<ProductEditPage lang={lang} />}
             />
           </Route>
 

@@ -183,6 +183,7 @@ model Product {
   barcode             String? @unique
   parentId            String?
   category            ProductCategory @default(TEXTBOOK)
+  brand               String?
   nameTh              String
   nameEn              String
   descriptionTh       String[]  @default([])
