@@ -41,7 +41,9 @@ export default function ProductCreatePage({ lang }) {
 
   const initialParentId = searchParams.get("parentId") || "";
   const initialParentCode = searchParams.get("parentCode") || "";
-  const initialCategory = searchParams.get("category") || "TEXTBOOK";
+  const initialCategory = searchParams.get("category") || "";
+  const initialMode =
+    searchParams.get("mode") || (initialParentId ? "item" : "group");
 
   const [availableProducts, setAvailableProducts] = useState([]);
   const [vatRate, setVatRate] = useState(7);
@@ -108,6 +110,7 @@ export default function ProductCreatePage({ lang }) {
       ) : (
         <ProductForm
           lang={lang}
+          initialMode={initialMode}
           initialValues={{
             parentId: initialParentId,
             code: initialParentCode ? `${initialParentCode}-` : "",

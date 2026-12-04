@@ -39,6 +39,11 @@ export default function ZoneCreatePage({ lang }) {
   const { branchId } = useParams();
   const [searchParams] = useSearchParams();
   const initialParentId = searchParams.get("parentId") || "";
+  const initialParentCode = searchParams.get("parentCode") || "";
+  const initialType = searchParams.get("type") || "";
+  const initialMode =
+    searchParams.get("mode") || (initialParentId ? "item" : "group");
+
   const navigate = useNavigate();
 
   const [branch, setBranch] = useState(null);
@@ -110,7 +115,12 @@ export default function ZoneCreatePage({ lang }) {
       ) : (
         <ZoneForm
           lang={lang}
-          initialValues={{ parentId: initialParentId }}
+          initialMode={initialMode}
+          initialValues={{
+            parentId: initialParentId,
+            code: initialParentCode ? `${initialParentCode}-` : "",
+            type: initialType,
+          }}
           availableZones={zones}
           zoneTypes={zoneTypes}
           submitting={submitting}

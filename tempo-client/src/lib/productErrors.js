@@ -1,7 +1,7 @@
 const MESSAGES = {
   th: {
     MISSING_FIELDS:
-      "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน (รหัสสินค้า, ชื่อสินค้า(ไทย), ชื่อสินค้า(อังกฤษ))",
+      "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน (รหัสสินค้า, หมวดสินค้า, ชื่อสินค้า(ไทย), ชื่อสินค้า(อังกฤษ))",
     INVALID_PRODUCT_CODE:
       "รหัสสินค้าไม่ถูกต้อง (ใช้ A-Z, 0-9, - หรือ _, 2-20 ตัวอักษร)",
     PRODUCT_CODE_TAKEN: "รหัสสินค้านี้มีอยู่ในระบบแล้ว",
@@ -25,7 +25,7 @@ const MESSAGES = {
   },
   en: {
     MISSING_FIELDS:
-      "Please fill in all required fields (Product code, Thai name, and English name)",
+      "Please fill in all required fields (Product code, Category, Thai name, and English name)",
     INVALID_PRODUCT_CODE:
       "Invalid product code (use A-Z, 0-9, - or _, 2-20 characters)",
     PRODUCT_CODE_TAKEN: "This product code is already in use",

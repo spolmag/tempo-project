@@ -8,12 +8,12 @@ import {
   PRODUCT_CATEGORIES,
   productCategoryLabel,
   productName,
-  productUnit,
+  // productUnit,
   formatDecimalBaht,
   calcVatBreakdown,
 } from "../../../lib/userLabels.js";
 import { productErrorMessage } from "../../../lib/productErrors.js";
-import { buildTreeList } from "../../../lib/tree.js";
+import { buildTreeList, isProductGroup } from "../../../lib/tree.js";
 import ActionModal from "../../../components/ActionModal.jsx";
 
 const TEXT = {
@@ -21,29 +21,31 @@ const TEXT = {
     back: "⬅️ กลับไปหน้าจัดการงานสาขา",
     title: "จัดการสินค้า หนังสือ-อุปกรณ์การเรียน",
     subtitle:
-      "จัดการรายการหนังสือ-เครื่องดนตรี-อุปกรณ์เสริม, ราคาทุน, ราคาขาย และ VAT",
+      "จัดการหมวดสินค้า รายการหนังสือ-เครื่องดนตรี-อุปกรณ์เสริม, ราคาทุน, ราคาขาย และ VAT",
+    addGroup: "➕ เพิ่มหมวดสินค้าหลัก",
     addProduct: "➕ เพิ่มรายการสินค้า",
     searchPlaceholder: "ค้นหาจากรหัสสินค้า บาร์โค้ด ยี่ห้อ ชื่อสินค้า...",
     allCategories: "ทุกหมวดสินค้า",
     allStatus: "ทุกสถานะ",
-    active: "เปิดใช้ในระบบ",
-    inactive: "ปิดใช้ในระบบ",
+    active: "เปิด",
+    inactive: "ปิด",
     colCode: "รหัส / บาร์โค้ด",
-    colName: "ชื่อสินค้า",
-    colCategory: "หมวด / หน่วยนับ",
+    colName: "ชื่อหมวด / ชื่อสินค้า",
     colCost: "ราคาทุน (ก่อน VAT)",
     colSelling: "ราคาขาย",
     colOrder: "ลำดับ",
     colStatus: "สถานะ",
     colActions: "จัดการ",
     mainProductBadge: "หมวดสินค้าหลัก",
+    subGroupBadge: "หมวดสินค้าย่อย",
     subProductOf: "อยู่ภายใต้",
     highlightedBadge: "ไฮไลท์",
     vatBadge: "VAT",
     noVatBadge: "ยกเว้น VAT",
     inclVatShort: "รวม VAT",
     exclVatShort: "ก่อน VAT",
-    addSubProduct: "➕ สินค้าย่อย",
+    addSubGroup: "➕ หมวดย่อย",
+    addSubProduct: "➕ สินค้า",
     edit: "แก้ไข",
     deactivate: "ปิดใช้งาน",
     activate: "เปิดใช้งาน",
@@ -55,17 +57,17 @@ const TEXT = {
     modal: {
       deactivate: {
         confirmTitle: "ยืนยันปิดสินค้านี้ในระบบ",
-        confirmDesc: "คุณต้องการเปลี่ยนสถานะสินค้านี้เป็นปิดใช้งาน?",
-        confirmBtn: "ปิดรายการสินค้านี้ในระบบ",
+        confirmDesc: "คุณต้องการเปลี่ยนสถานะรายการนี้เป็นปิดใช้งาน?",
+        confirmBtn: "ปิดรายการนี้ในระบบ",
         successTitle: "สถานะสินค้า - ปิด",
-        successDesc: "สินค้ารายการนี้ถูกเปลี่ยนสถานะเป็น ปิด",
+        successDesc: "รายการนี้ถูกเปลี่ยนสถานะเป็น ปิด",
       },
       activate: {
         confirmTitle: "ยืนยันเปิดสินค้านี้ในระบบ",
-        confirmDesc: "คุณต้องการเปลี่ยนสถานะสินค้านี้เป็นเปิดใช้งาน?",
-        confirmBtn: "เปิดรายการสินค้านี้ในระบบ",
+        confirmDesc: "คุณต้องการเปลี่ยนสถานะรายการนี้เป็นเปิดใช้งาน?",
+        confirmBtn: "เปิดรายการนี้ในระบบ",
         successTitle: "สถานะสินค้า - เปิด",
-        successDesc: "สินค้ารายการนี้ถูกเปลี่ยนสถานะเป็น เปิด",
+        successDesc: "รายการนี้ถูกเปลี่ยนสถานะเป็น เปิด",
       },
     },
   },
@@ -73,7 +75,8 @@ const TEXT = {
     back: "⬅️ Back to dashboard",
     title: "Product & Textbook Management",
     subtitle:
-      "Manage textbooks, instruments, accessories, cost/selling price, and VAT",
+      "Manage product categories, textbooks, instruments, accessories, prices, and VAT",
+    addGroup: "➕ Add main category",
     addProduct: "➕ Add product",
     searchPlaceholder: "Search product code, barcode, brand, or name...",
     allCategories: "All categories",
@@ -81,21 +84,22 @@ const TEXT = {
     active: "Active",
     inactive: "Inactive",
     colCode: "Code / Barcode",
-    colName: "Product name",
-    colCategory: "Category / Unit",
+    colName: "Category / Product name",
     colCost: "Cost (Excl. VAT)",
     colSelling: "Selling price",
     colOrder: "Order",
     colStatus: "Status",
     colActions: "Actions",
-    mainProductBadge: "Main item",
+    mainProductBadge: "Main category",
+    subGroupBadge: "Sub-category",
     subProductOf: "Under",
     highlightedBadge: "Featured",
     vatBadge: "VAT",
     noVatBadge: "No VAT",
     inclVatShort: "Incl. VAT",
     exclVatShort: "Excl. VAT",
-    addSubProduct: "➕ Sub-item",
+    addSubGroup: "➕ Sub-group",
+    addSubProduct: "➕ item",
     edit: "Edit",
     deactivate: "Deactivate",
     activate: "Activate",
@@ -107,15 +111,15 @@ const TEXT = {
     modal: {
       deactivate: {
         confirmTitle: "Confirm product deactivation",
-        confirmDesc: "Are you sure you want to deactivate this product?",
-        confirmBtn: "Deactivate product",
+        confirmDesc: "Are you sure you want to deactivate this item?",
+        confirmBtn: "Deactivate",
         successTitle: "Product deactivated",
         successDesc: "The product status has been set to inactive.",
       },
       activate: {
         confirmTitle: "Confirm product activation",
-        confirmDesc: "Are you sure you want to activate this product?",
-        confirmBtn: "Activate product",
+        confirmDesc: "Are you sure you want to activate this item?",
+        confirmBtn: "Activate",
         successTitle: "Product activated",
         successDesc: "The product status has been set to active.",
       },
@@ -229,14 +233,16 @@ export default function ProductListPage({ lang }) {
           <p className="text-sm text-slate-400 mt-1">{t.subtitle}</p>
         </div>
         <Link
-          to="/admin/products/new"
+          to={`/admin/products/new?mode=group${
+            filters.category ? `&category=${filters.category}` : ""
+          }`}
           className="px-5 py-2.5 rounded-full text-xs font-bold tracking-wider uppercase text-slate-950 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 transition"
         >
-          {t.addProduct}
+          {t.addGroup}
         </Link>
       </div>
 
-      {/* Filters & Search */}
+      {/* Filters & Search: Search input first, then Category select, then Status select */}
       <div className="flex flex-wrap gap-3 mb-6">
         <div className="relative flex-1 min-w-64">
           <input
@@ -287,14 +293,13 @@ export default function ProductListPage({ lang }) {
         </div>
       )}
 
-      {/* Table */}
+      {/* Table (7 columns - Category column removed!) */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-[11px] tracking-wider text-slate-500 uppercase border-b border-slate-800">
               <th className="px-5 py-3 font-semibold">{t.colCode}</th>
               <th className="px-5 py-3 font-semibold">{t.colName}</th>
-              <th className="px-5 py-3 font-semibold">{t.colCategory}</th>
               <th className="px-5 py-3 font-semibold">{t.colCost}</th>
               <th className="px-5 py-3 font-semibold">{t.colSelling}</th>
               <th className="px-5 py-3 font-semibold">{t.colOrder}</th>
@@ -309,7 +314,7 @@ export default function ProductListPage({ lang }) {
             {loading ? (
               <tr>
                 <td
-                  colSpan={8}
+                  colSpan={7}
                   className="px-5 py-10 text-center text-slate-500"
                 >
                   {t.loading}
@@ -318,7 +323,7 @@ export default function ProductListPage({ lang }) {
             ) : orderedProducts.length === 0 ? (
               <tr>
                 <td
-                  colSpan={8}
+                  colSpan={7}
                   className="px-5 py-10 text-center text-slate-500"
                 >
                   {t.empty}
@@ -328,18 +333,24 @@ export default function ProductListPage({ lang }) {
               orderedProducts.map((p) => {
                 const busy = busyId === p.id;
                 const isSub = p.depth > 0;
+                const isGroup = isProductGroup(p);
                 const costStr = formatDecimalBaht(p.costPrice);
                 const sellingBreakdown = calcVatBreakdown(
                   p.sellingPrice,
                   p.isVat,
                   vatRate,
                 );
+                // const unitStr = productUnit(p, lang);
 
                 return (
                   <tr
                     key={p.id}
                     className={`border-b border-slate-800/60 last:border-0 ${
-                      isSub ? "bg-slate-950/35" : ""
+                      isGroup
+                        ? "bg-slate-900/90"
+                        : isSub
+                          ? "bg-slate-950/35"
+                          : ""
                     }`}
                   >
                     {/* 1. Code & Barcode */}
@@ -347,12 +358,18 @@ export default function ProductListPage({ lang }) {
                       <div style={{ paddingLeft: `${p.depth * 20}px` }}>
                         <p
                           className={`font-bold ${
-                            isSub ? "text-amber-300/85" : "text-amber-400"
+                            isGroup
+                              ? "text-amber-400"
+                              : isSub
+                                ? "text-emerald-300/90"
+                                : "text-amber-300"
                           }`}
                         >
-                          {isSub ? `↳ ${p.code}` : p.code}
+                          {isSub ? "↳ " : ""}
+                          {isGroup ? "📁 " : "📦 "}
+                          {p.code}
                         </p>
-                        {p.barcode && (
+                        {!isGroup && p.barcode && (
                           <p className="text-[11px] text-slate-500 mt-0.5">
                             🏷️ {p.barcode}
                           </p>
@@ -360,13 +377,17 @@ export default function ProductListPage({ lang }) {
                       </div>
                     </td>
 
-                    {/* 2. Name & Parent */}
+                    {/* 2. Name, Category Badge & Parent */}
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-semibold text-slate-100">
+                        <p
+                          className={`font-semibold ${
+                            isGroup ? "text-amber-200" : "text-slate-100"
+                          }`}
+                        >
                           {productName(p, lang)}
                         </p>
-                        {p.brand && (
+                        {!isGroup && p.brand && (
                           <span className="inline-flex items-center rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300 border border-slate-700">
                             {p.brand}
                           </span>
@@ -377,24 +398,24 @@ export default function ProductListPage({ lang }) {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {p.parent
-                          ? `${t.subProductOf}: ${productName(p.parent, lang)}`
-                          : t.mainProductBadge}
-                      </p>
+                      <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                        <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-400">
+                          {productCategoryLabel(p.category, lang)}
+                        </span>
+                        <span>•</span>
+                        <span>
+                          {p.parent
+                            ? `${t.subProductOf}: ${productName(p.parent, lang)}`
+                            : isGroup
+                              ? t.mainProductBadge
+                              : "-"}
+                        </span>
+                      </div>
                     </td>
 
-                    {/* 3. Category & Unit */}
+                    {/* 3. Cost price (Excl. VAT) */}
                     <td className="px-5 py-4 text-slate-300">
-                      <p>{productCategoryLabel(p.category, lang)}</p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {productUnit(p, lang)}
-                      </p>
-                    </td>
-
-                    {/* 4. Cost price (Excl. VAT) */}
-                    <td className="px-5 py-4 text-slate-300">
-                      {costStr ? (
+                      {!isGroup && costStr ? (
                         <span className="text-xs text-slate-300">
                           {costStr}
                         </span>
@@ -403,15 +424,20 @@ export default function ProductListPage({ lang }) {
                       )}
                     </td>
 
-                    {/* 5. Selling Price & VAT */}
+                    {/* 4. Selling Price, VAT & Unit */}
                     <td className="px-5 py-4 text-slate-300">
-                      {sellingBreakdown ? (
+                      {!isGroup && sellingBreakdown ? (
                         <div>
                           <div className="flex items-center gap-1.5">
                             <p className="font-semibold text-emerald-300">
                               {formatDecimalBaht(sellingBreakdown.totalAmount)}
                             </p>
-                            <span
+                            {/* {unitStr && unitStr !== "-" && (
+                              <span className="text-xs text-slate-400">
+                                / {unitStr}
+                              </span>
+                            )} */}
+                            {/* <span
                               className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
                                 p.isVat
                                   ? "bg-amber-400/15 text-amber-300"
@@ -421,7 +447,7 @@ export default function ProductListPage({ lang }) {
                               {p.isVat
                                 ? `${t.vatBadge} ${vatRate}%`
                                 : t.noVatBadge}
-                            </span>
+                            </span> */}
                           </div>
                           {p.isVat && (
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -435,12 +461,12 @@ export default function ProductListPage({ lang }) {
                       )}
                     </td>
 
-                    {/* 6. Sort Order */}
+                    {/* 5. Sort Order */}
                     <td className="px-5 py-4 font-mono text-xs text-slate-400">
                       {p.sortOrder ?? 999}
                     </td>
 
-                    {/* 7. Status */}
+                    {/* 6. Status */}
                     <td className="px-5 py-4">
                       <span
                         className={`inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full ${
@@ -453,15 +479,25 @@ export default function ProductListPage({ lang }) {
                       </span>
                     </td>
 
-                    {/* 8. Action */}
+                    {/* 7. Actions */}
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2 whitespace-nowrap">
-                        <Link
-                          to={`/admin/products/new?parentId=${p.id}&parentCode=${encodeURIComponent(p.code)}&category=${p.category}`}
-                          className="px-3 py-1.5 rounded-lg text-xs text-amber-300 border border-amber-500/40 hover:border-amber-500/40 hover:bg-amber-500/10 transition"
-                        >
-                          {t.addSubProduct}
-                        </Link>
+                        {isGroup && (
+                          <>
+                            <Link
+                              to={`/admin/products/new?mode=group&parentId=${p.id}&parentCode=${encodeURIComponent(p.code)}&category=${p.category}`}
+                              className="px-2.5 py-1.5 rounded-lg text-xs text-amber-300 border border-amber-500/30 hover:bg-amber-500/10 transition"
+                            >
+                              {t.addSubGroup}
+                            </Link>
+                            <Link
+                              to={`/admin/products/new?mode=item&parentId=${p.id}&parentCode=${encodeURIComponent(p.code)}&category=${p.category}`}
+                              className="px-2.5 py-1.5 rounded-lg text-xs text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/10 transition"
+                            >
+                              {t.addSubProduct}
+                            </Link>
+                          </>
+                        )}
                         <Link
                           to={`/admin/products/${p.id}/edit`}
                           className="px-3 py-1.5 rounded-lg text-xs text-slate-200 border border-slate-700 hover:border-amber-500/60 transition"

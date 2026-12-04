@@ -9,6 +9,7 @@ import {
 } from "../../../services/adminProducts.js";
 import { productName } from "../../../lib/userLabels.js";
 import { productErrorMessage } from "../../../lib/productErrors.js";
+import { isProductGroup } from "../../../lib/tree.js";
 
 const TEXT = {
   th: {
@@ -131,6 +132,8 @@ export default function ProductEditPage({ lang }) {
           key={target.id}
           lang={lang}
           currentProductId={target.id}
+          initialMode={isProductGroup(target) ? "group" : "item"}
+          lockedGroup={(target._count?.subProducts ?? 0) > 0}
           initialValues={toFormValues(target)}
           availableProducts={availableProducts}
           vatRate={vatRate}

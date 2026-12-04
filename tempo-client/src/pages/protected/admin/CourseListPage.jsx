@@ -13,35 +13,36 @@ import {
   formatBaht,
 } from "../../../lib/userLabels.js";
 import { courseErrorMessage } from "../../../lib/courseErrors.js";
-import { buildTreeList } from "../../../lib/tree.js";
+import { buildTreeList, isCourseGroup } from "../../../lib/tree.js";
 import ActionModal from "../../../components/ActionModal.jsx";
 
 const TEXT = {
   th: {
     back: "⬅️ กลับไปหน้าจัดการงานสาขา",
     title: "จัดการหลักสูตร-คอร์สเรียน",
-    subtitle: "จัดการคอร์สหลัก คอร์สย่อย ค่าเรียน ค่าตอบแทนครู",
-    addCourse: "➕ เพิ่มคอร์ส",
+    subtitle: "จัดการหมวดวิชาหลัก คอร์สย่อย ค่าเรียน ค่าตอบแทนครู",
+    addGroup: "➕ เพิ่มหมวดวิชาหลัก",
+    addCourse: "➕ เพิ่มคอร์สเรียน",
     searchPlaceholder: "ค้นหาจากรหัสคอร์ส ชื่อคอร์ส...",
-    allTypes: "ทุกรูปแบบคลาส (เดี่ยว, กลุ่ม, ... )",
+    allTypes: "ทุกรูปแบบคลาส (เดี่ยว, กลุ่ม)",
     allStatus: "ทุกสถานะ",
     active: "เปิดสอน",
     inactive: "ปิดสอน",
     colCode: "รหัสคอร์ส",
-    colName: "ชื่อคอร์ส",
-    colType: "รูปแบบ / จำนวนคลาส",
+    colName: "ชื่อหมวดวิชา / ชื่อคอร์ส",
     colTuition: "ค่าเรียน",
     colTeachingFee: "ค่าตอบแทนครู (ประจำ / พาร์ทไทม์)",
     colOrder: "ลำดับ",
     colStatus: "สถานะ",
     colActions: "จัดการ",
-    mainCourseBadge: "คอร์สหลัก",
-    subCourseOf: "คอร์สหลัก",
+    mainCourseBadge: "หมวดวิชาหลัก",
+    subCourseOf: "อยู่ภายใต้",
     highlightedBadge: "ไฮไลท์",
     lessonsUnit: "ครั้ง",
-    minuteUnit: "นาที / คลาส",
+    minuteUnit: "นาที/คลาส",
     fullTimeShort: "ประจำ",
     partTimeShort: "พาร์ทไทม์",
+    addSubGroup: "➕ หมวดย่อย",
     addSubCourse: "➕ คอร์สย่อย",
     edit: "แก้ไข",
     deactivate: "ปิดการเรียนการสอน",
@@ -72,7 +73,8 @@ const TEXT = {
     back: "⬅️ Back to dashboard",
     title: "Course & Curriculum Management",
     subtitle:
-      "Manage main courses, sub-courses, tuition fees, and teacher pay rates",
+      "Manage curriculum groups, courses, tuition fees, and teacher pay rates",
+    addGroup: "➕ Add course group",
     addCourse: "➕ Add course",
     searchPlaceholder: "Search course code or name...",
     allTypes: "All class types",
@@ -80,20 +82,20 @@ const TEXT = {
     active: "Active",
     inactive: "Inactive",
     colCode: "Code",
-    colName: "Course name",
-    colType: "Format / Lessons",
+    colName: "Group / Course name",
     colTuition: "Tuition fee",
     colTeachingFee: "Teaching fee (FT / PT)",
     colOrder: "Order",
     colStatus: "Status",
     colActions: "Actions",
-    mainCourseBadge: "Main course",
+    mainCourseBadge: "Main group",
     subCourseOf: "Under",
     highlightedBadge: "Featured",
     lessonsUnit: "lessons",
     minuteUnit: "min/class",
     fullTimeShort: "FT",
     partTimeShort: "PT",
+    addSubGroup: "➕ Sub-group",
     addSubCourse: "➕ Sub-course",
     edit: "Edit",
     deactivate: "Deactivate",
@@ -101,7 +103,7 @@ const TEXT = {
     cancel: "Cancel",
     processing: "Processing...",
     closeButton: "Got it",
-    loading: "Loading course...",
+    loading: "Loading courses...",
     empty: "No courses found",
     modal: {
       deactivate: {
@@ -121,9 +123,7 @@ const TEXT = {
     },
   },
 };
-//
-//
-//
+
 const selectClass =
   "bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500/60";
 
@@ -147,10 +147,12 @@ export default function CourseListPage({ lang }) {
   useEffect(() => {
     const q = search.trim();
     if (q === filters.search) return;
+
     const timer = setTimeout(() => {
       setLoading(true);
       setFilters((f) => ({ ...f, search: q }));
     }, 300);
+
     return () => clearTimeout(timer);
   }, [search, filters.search]);
 
@@ -169,7 +171,6 @@ export default function CourseListPage({ lang }) {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
@@ -194,6 +195,7 @@ export default function CourseListPage({ lang }) {
 
     setBusyId(targetCourse.id);
     setError("");
+
     try {
       const nextActive = type === "activate";
       const data = await setCourseActive(targetCourse.id, nextActive);
@@ -226,14 +228,14 @@ export default function CourseListPage({ lang }) {
           <p className="text-sm text-slate-400 mt-1">{t.subtitle}</p>
         </div>
         <Link
-          to="/admin/courses/new"
+          to="/admin/courses/new?mode=group"
           className="px-5 py-2.5 rounded-full text-xs font-bold tracking-wider uppercase text-slate-950 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 transition"
         >
-          {t.addCourse}
+          {t.addGroup}
         </Link>
       </div>
 
-      {/* Filters & Search */}
+      {/* Filters & Search: Search input first, then ClassType select, then Status select */}
       <div className="flex flex-wrap gap-3 mb-6">
         <div className="relative flex-1 min-w-64">
           <input
@@ -253,6 +255,7 @@ export default function CourseListPage({ lang }) {
             </button>
           )}
         </div>
+
         <select
           value={filters.classType}
           onChange={(e) => updateFilters({ classType: e.target.value })}
@@ -265,6 +268,7 @@ export default function CourseListPage({ lang }) {
             </option>
           ))}
         </select>
+
         <select
           value={filters.status}
           onChange={(e) => updateFilters({ status: e.target.value })}
@@ -282,14 +286,13 @@ export default function CourseListPage({ lang }) {
         </div>
       )}
 
-      {/* Table */}
+      {/* Table (7 columns - ClassType column removed!) */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-[11px] tracking-wider text-slate-500 uppercase border-b border-slate-800">
               <th className="px-5 py-3 font-semibold">{t.colCode}</th>
               <th className="px-5 py-3 font-semibold">{t.colName}</th>
-              <th className="px-5 py-3 font-semibold">{t.colType}</th>
               <th className="px-5 py-3 font-semibold">{t.colTuition}</th>
               <th className="px-5 py-3 font-semibold">{t.colTeachingFee}</th>
               <th className="px-5 py-3 font-semibold">{t.colOrder}</th>
@@ -299,11 +302,12 @@ export default function CourseListPage({ lang }) {
               </th>
             </tr>
           </thead>
+
           <tbody>
             {loading ? (
               <tr>
                 <td
-                  colSpan={8}
+                  colSpan={7}
                   className="px-5 py-10 text-center text-slate-500"
                 >
                   {t.loading}
@@ -312,7 +316,7 @@ export default function CourseListPage({ lang }) {
             ) : orderedCourses.length === 0 ? (
               <tr>
                 <td
-                  colSpan={8}
+                  colSpan={7}
                   className="px-5 py-10 text-center text-slate-500"
                 >
                   {t.empty}
@@ -322,6 +326,7 @@ export default function CourseListPage({ lang }) {
               orderedCourses.map((c) => {
                 const busy = busyId === c.id;
                 const isSub = c.depth > 0;
+                const isGroup = isCourseGroup(c);
                 const tuitionStr = formatBaht(c.tuitionFee);
                 const ftStr = formatBaht(c.fullTimeTeachingFee);
                 const ptStr = formatBaht(c.partTimeTeachingFee);
@@ -330,23 +335,39 @@ export default function CourseListPage({ lang }) {
                   <tr
                     key={c.id}
                     className={`border-b border-slate-800/60 last:border-0 ${
-                      isSub ? "bg-slate-950/35" : ""
+                      isGroup
+                        ? "bg-slate-900/90"
+                        : isSub
+                          ? "bg-slate-950/35"
+                          : ""
                     }`}
                   >
                     {/* 1. Code */}
-                    <td className="px-5 py-4 font-mono text-xs font-bold text-amber-400 whitespace-nowrap">
+                    <td className="px-5 py-4 font-mono text-xs font-bold whitespace-nowrap">
                       <span
                         style={{ paddingLeft: `${c.depth * 20}px` }}
-                        className={isSub ? "text-amber-300/85" : ""}
+                        className={
+                          isGroup
+                            ? "text-amber-400"
+                            : isSub
+                              ? "text-emerald-300/90"
+                              : "text-amber-300"
+                        }
                       >
-                        {isSub ? `↳ ${c.code}` : c.code}
+                        {isSub ? "↳ " : ""}
+                        {isGroup ? "📁 " : "🎵 "}
+                        {c.code}
                       </span>
                     </td>
 
-                    {/* 2. Name & Parent */}
+                    {/* 2. Name, ClassType Badge & Parent */}
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-semibold text-slate-100">
+                        <p
+                          className={`font-semibold ${
+                            isGroup ? "text-amber-200" : "text-slate-100"
+                          }`}
+                        >
                           {courseName(c, lang)}
                         </p>
                         {c.isHighlighted && (
@@ -355,32 +376,39 @@ export default function CourseListPage({ lang }) {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {c.parent
-                          ? `${t.subCourseOf}: ${courseName(c.parent, lang)}`
-                          : t.mainCourseBadge}
-                      </p>
+                      <div className="flex items-center gap-2 mt-1 text-xs text-slate-500 flex-wrap">
+                        {!isGroup && (
+                          <>
+                            <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-300">
+                              {classTypeLabel(c.classType, lang)}
+                            </span>
+                            {(c.totalLessons || c.lessonDurationMin) && (
+                              <span>
+                                {c.totalLessons
+                                  ? `${c.totalLessons} ${t.lessonsUnit}`
+                                  : ""}
+                                {c.totalLessons && c.lessonDurationMin
+                                  ? " • "
+                                  : ""}
+                                {c.lessonDurationMin
+                                  ? `${c.lessonDurationMin} ${t.minuteUnit}`
+                                  : ""}
+                              </span>
+                            )}
+                            <span>•</span>
+                          </>
+                        )}
+                        <span>
+                          {c.parent
+                            ? `${t.subCourseOf}: ${courseName(c.parent, lang)}`
+                            : t.mainCourseBadge}
+                        </span>
+                      </div>
                     </td>
 
-                    {/* 3. Format & Lessons */}
+                    {/* 3. Tuition fee & Billing Cycle */}
                     <td className="px-5 py-4 text-slate-300">
-                      <p>{classTypeLabel(c.classType, lang)}</p>
-                      {/* {(c.totalLessons || c.lessonDurationMin) && (
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          {c.totalLessons
-                            ? `${c.totalLessons} ${t.lessonsUnit}`
-                            : ""}
-                          {c.totalLessons && c.lessonDurationMin ? " • " : ""}
-                          {c.lessonDurationMin
-                            ? `${c.lessonDurationMin} ${t.minuteUnit}`
-                            : ""}
-                        </p>
-                      )} */}
-                    </td>
-
-                    {/* 4. Tuition fee & Billing Cycle */}
-                    <td className="px-5 py-4 text-slate-300">
-                      {tuitionStr ? (
+                      {!isGroup && tuitionStr ? (
                         <div>
                           <p className="font-semibold text-emerald-300">
                             {tuitionStr}
@@ -394,9 +422,9 @@ export default function CourseListPage({ lang }) {
                       )}
                     </td>
 
-                    {/* 5. Teaching + Unit */}
+                    {/* 4. Teaching + Unit */}
                     <td className="px-5 py-4 text-slate-300">
-                      {ftStr || ptStr ? (
+                      {!isGroup && (ftStr || ptStr) ? (
                         <div>
                           <p className="text-xs text-slate-200">
                             {t.fullTimeShort}:{" "}
@@ -418,12 +446,12 @@ export default function CourseListPage({ lang }) {
                       )}
                     </td>
 
-                    {/* 6. Sort Order */}
+                    {/* 5. Sort Order */}
                     <td className="px-5 py-4 font-mono text-xs text-slate-400">
                       {c.sortOrder ?? 999}
                     </td>
 
-                    {/* 7. Status */}
+                    {/* 6. Status */}
                     <td className="px-5 py-4">
                       <span
                         className={`inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full ${
@@ -436,15 +464,25 @@ export default function CourseListPage({ lang }) {
                       </span>
                     </td>
 
-                    {/* 8. Action */}
+                    {/* 7. Action */}
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2 whitespace-nowrap">
-                        <Link
-                          to={`/admin/courses/new?parentId=${c.id}&parentCode=${encodeURIComponent(c.code)}`}
-                          className="px-3 py-1.5 rounded-lg text-xs text-amber-300 border border-amber-500/40 hover:border-amber-500/40 hover:bg-amber-500/10 transition"
-                        >
-                          {t.addSubCourse}
-                        </Link>
+                        {isGroup && (
+                          <>
+                            <Link
+                              to={`/admin/courses/new?mode=group&parentId=${c.id}&parentCode=${encodeURIComponent(c.code)}`}
+                              className="px-2.5 py-1.5 rounded-lg text-xs text-amber-300 border border-amber-500/30 hover:bg-amber-500/10 transition"
+                            >
+                              {t.addSubGroup}
+                            </Link>
+                            <Link
+                              to={`/admin/courses/new?mode=item&parentId=${c.id}&parentCode=${encodeURIComponent(c.code)}`}
+                              className="px-2.5 py-1.5 rounded-lg text-xs text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/10 transition"
+                            >
+                              {t.addSubCourse}
+                            </Link>
+                          </>
+                        )}
                         <Link
                           to={`/admin/courses/${c.id}/edit`}
                           className="px-3 py-1.5 rounded-lg text-xs text-slate-200 border border-slate-700 hover:border-amber-500/60 transition"

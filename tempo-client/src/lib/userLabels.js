@@ -197,7 +197,7 @@ export function formatDecimalBaht(amount) {
   return `${num.toLocaleString("en-US", {
     minimumFractionDigits: Number.isInteger(num) ? 0 : 2,
     maximumFractionDigits: 2,
-  })} ฿`;
+  })}`;
 }
 
 // Calculate Pre-VAT, VAT amount, and Net (Incl. VAT) from a Pre-Vat price

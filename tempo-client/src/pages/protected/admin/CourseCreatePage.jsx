@@ -39,6 +39,8 @@ export default function CourseCreatePage({ lang }) {
   const [searchParams] = useSearchParams();
   const initialParentId = searchParams.get("parentId") || "";
   const initialParentCode = searchParams.get("parentCode") || "";
+  const initialMode =
+    searchParams.get("mode") || (initialParentId ? "item" : "group");
 
   const [availableCourses, setAvailableCourses] = useState([]);
   const [availableTextbooks, setAvailableTextbooks] = useState([]);
@@ -101,6 +103,7 @@ export default function CourseCreatePage({ lang }) {
       ) : (
         <CourseForm
           lang={lang}
+          initialMode={initialMode}
           initialValues={{
             parentId: initialParentId,
             code: initialParentCode ? `${initialParentCode}-` : "",

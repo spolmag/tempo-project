@@ -1,4 +1,3 @@
-import { TeachingFeeUnit, TuitionFeeUnit } from "@prisma/client";
 import prisma from "../lib/prisma.js";
 
 const COURSE_CODE_REGEX = /^[A-Z0-9_-]{2,20}$/;
@@ -15,6 +14,7 @@ const COURSE_SELECT = {
   id: true,
   code: true,
   parentId: true,
+  isGroup: true,
   nameTh: true,
   nameEn: true,
   descriptionTh: true,
@@ -88,7 +88,12 @@ function readCourseInput(body, { partial = false } = {}) {
     data.code = code;
   }
 
-  // Bilingual course name
+  // 2. Group / Folder flag (true = Main/Sub-Course Group, false = Leaf Course)
+  if (!partial || has("isGroup")) {
+    data.isGroup = Boolean(body.isGroup);
+  }
+
+  // 3. Bilingual course name
   if (!partial || has("nameTh")) {
     const nameTh = clean(body.nameTh);
     if (!nameTh) {
@@ -105,7 +110,7 @@ function readCourseInput(body, { partial = false } = {}) {
     data.nameEn = nameEn;
   }
 
-  // 3. Bullet-point descriptions (String[])
+  // 4. Bullet-point descriptions (String[])
   if (!partial || has("descriptionTh")) {
     data.descriptionTh = cleanStringArray(body.descriptionTh);
   }
@@ -113,21 +118,25 @@ function readCourseInput(body, { partial = false } = {}) {
     data.descriptionEn = cleanStringArray(body.descriptionEn);
   }
 
-  // 4. Class type (PRIVATE | GROUP)
+  // 5. Class type (PRIVATE | GROUP)
   if (!partial || has("classType")) {
-    const classType = clean(body.classType) || "PRIVATE";
+    const classType =
+      clean(body.classType) || (data.isGroup ? "PRIVATE" : null);
+    if (!classType) {
+      return { error: { code: "MISSING_FIELDS" } };
+    }
     if (!CLASS_TYPES.includes(classType)) {
       return { error: { code: "INVALID_CLASS_TYPE" } };
     }
     data.classType = classType;
   }
 
-  // 5. Optional parent course ID (null = Main Course)
+  // 6. Optional parent course ID (null = Main Course)
   if (!partial || has("parentId")) {
     data.parentId = clean(body.parentId);
   }
 
-  // 6. Optional lesson count & duration (integers >= 1)
+  // 7. Optional lesson count & duration (integers >= 1)
   if (!partial || has("totalLessons")) {
     const res = parseOptionalInt(body.totalLessons, 1, "INVALID_TOTAL_LESSONS");
     if (res.error) return res;
@@ -144,7 +153,7 @@ function readCourseInput(body, { partial = false } = {}) {
     data.lessonDurationMin = res.value;
   }
 
-  // 7. Optional Fees (whole numbers >= 0)
+  // 8. Optional Fees (whole numbers >= 0)
   if (!partial || has("tuitionFee")) {
     const res = parseOptionalInt(body.tuitionFee, 0, "INVALID_TUITION_FEE");
     if (res.error) return res;
@@ -187,7 +196,7 @@ function readCourseInput(body, { partial = false } = {}) {
     data.teachingFeeUnit = unit;
   }
 
-  // 8. Highlight flag & Sort Order (default 999)
+  // 9. Highlight flag & Sort Order (default 999)
   if (!partial || has("isHighlighted")) {
     data.isHighlighted = Boolean(body.isHighlighted);
   }
@@ -198,9 +207,19 @@ function readCourseInput(body, { partial = false } = {}) {
     data.sortOrder = res.value;
   }
 
-  // Textbook IDs
+  // 10. Textbook IDs
   if (has("textbookIds")) {
     data.textbookIds = cleanStringArray(body.textbookIds);
+  }
+
+  // If this is a Course Group folder, clear lesson/fee/textbook fields
+  if (data.isGroup === true) {
+    data.totalLessons = null;
+    data.lessonDurationMin = null;
+    data.tuitionFee = null;
+    data.fullTimeTeachingFee = null;
+    data.partTimeTeachingFee = null;
+    data.textbookIds = [];
   }
 
   return { data };
@@ -216,7 +235,7 @@ async function validateParentCourse({ parentId, currentCourseId = null }) {
 
   const parentCourse = await prisma.course.findUnique({
     where: { id: parentId },
-    select: { id: true, parentId: true },
+    select: { id: true, parentId: true, isGroup: true },
   });
 
   if (!parentCourse) {
@@ -260,10 +279,14 @@ export async function getCourseFormOptions(req, res) {
           id: true,
           code: true,
           parentId: true,
+          isGroup: true,
           nameTh: true,
           nameEn: true,
           isHighlighted: true,
           sortOrder: true,
+          tuitionFee: true,
+          totalLessons: true,
+          _count: { select: { subCourses: true } },
         },
       }),
       prisma.product.findMany({
@@ -279,22 +302,30 @@ export async function getCourseFormOptions(req, res) {
         select: {
           id: true,
           code: true,
-          barcode: true,
           parentId: true,
+          isGroup: true,
+          brand: true,
           nameTh: true,
           nameEn: true,
+          costPrice: true,
           sellingPrice: true,
+          barcode: true,
           isVat: true,
           unitTh: true,
           unitEn: true,
           isHighlighted: true,
           sortOrder: true,
+          _count: { select: { subProducts: true } },
         },
       }),
     ]);
 
     const textbooks = rawTextbooks.map((book) => ({
       ...book,
+      costPrice:
+        book.costPrice !== null && book.costPrice !== undefined
+          ? Number(book.costPrice)
+          : null,
       sellingPrice:
         book.sellingPrice !== null && book.sellingPrice !== undefined
           ? Number(book.sellingPrice)
@@ -415,6 +446,11 @@ export async function updateCourse(req, res) {
 
     const target = await prisma.course.findUnique({
       where: { id },
+      select: {
+        id: true,
+        isGroup: true,
+        _count: { select: { subCourses: true } },
+      },
     });
     if (!target) {
       return res.status(404).json({ code: "COURSE_NOT_FOUND" });
@@ -422,6 +458,11 @@ export async function updateCourse(req, res) {
 
     const { data, error } = readCourseInput(req.body, { partial: true });
     if (error) return res.status(400).json(error);
+
+    // Prevent switching a Course Group that contains subCourses into a single Leaf course
+    if (data.isGroup === false && target._count.subCourses > 0) {
+      return res.status(400).json({ code: "HAS_ACTIVE_SUBCOURSES" });
+    }
 
     if (data.parentId !== undefined) {
       const parentCheck = await validateParentCourse({
@@ -478,7 +519,7 @@ export async function setCourseStatus(req, res) {
       return res.status(404).json({ code: "COURSE_NOT_FOUND" });
     }
 
-    // Prevent deactivating a main course that still have active sub-course
+    // Prevent deactivating a main course that still has active sub-courses
     if (!isActive && target.subCourses.length > 0) {
       return res.status(400).json({ code: "HAS_ACTIVE_SUBCOURSES" });
     }

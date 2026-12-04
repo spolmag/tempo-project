@@ -5,6 +5,7 @@ import ActionModal from "../../../components/ActionModal.jsx";
 import { getZoneError } from "../../../lib/zoneErrors.js";
 import { branchName, zoneName } from "../../../lib/userLabels.js";
 import { getZone, updateZone } from "../../../services/adminZones.js";
+import { isZoneGroup } from "../../../lib/tree.js";
 
 const TEXT = {
   th: {
@@ -120,6 +121,8 @@ export default function ZoneEditPage({ lang }) {
           key={target.id}
           lang={lang}
           currentZoneId={target.id}
+          initialMode={isZoneGroup(target) ? "group" : "item"}
+          lockedGroup={(target._count?.subZones ?? 0) > 0}
           initialValues={toFormValues(target)}
           availableZones={availableZones}
           zoneTypes={zoneTypes}

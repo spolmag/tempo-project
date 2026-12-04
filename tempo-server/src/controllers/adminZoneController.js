@@ -26,6 +26,7 @@ const ZONE_SELECT = {
   nameEn: true,
   description: true,
   type: true,
+  isGroup: true,
   maxCapacity: true,
   isActive: true,
   createdAt: true,
@@ -73,10 +74,24 @@ function readZoneInput(body, { partial = false } = {}) {
     data.code = data.code.toUpperCase();
   }
 
-  // Validate ZoneType
-  if (has("type")) {
+  // Group / Folder flag (true = Main/Sub-Zone Group, false = Leaf Room/Area)
+  if (!partial || has("isGroup")) {
+    data.isGroup = Boolean(body.isGroup);
+  }
+
+  // Validate ZoneType (required on create; cannot be empty on update)
+  if (!partial || has("type")) {
     const type = clean(body.type);
-    if (!type || !ZONE_TYPES.includes(type)) {
+    if (!type) {
+      return {
+        error: {
+          code: "MISSING_FIELDS",
+          message:
+            "Zone code, zone type, Thai name, and English name are required",
+        },
+      };
+    }
+    if (!ZONE_TYPES.includes(type)) {
       return {
         error: {
           code: "INVALID_ZONE_TYPE",
@@ -85,11 +100,9 @@ function readZoneInput(body, { partial = false } = {}) {
       };
     }
     data.type = type;
-  } else if (!partial) {
-    data.type = "CLASSROOM";
   }
 
-  // Validate maxCapacity (optional positive integer, only for classroom)
+  // Validate maxCapacity (optional positive integer, only for leaf classroom)
   if (has("maxCapacity")) {
     const raw = body.maxCapacity;
     if (raw === null || raw === "") {
@@ -108,12 +121,12 @@ function readZoneInput(body, { partial = false } = {}) {
     }
   }
 
-  // If type is explicitly set to non-CLASSROOM, clear maxCapacity
-  if (data.type && data.type !== "CLASSROOM") {
+  // If type is non-CLASSROOM or this is a Group folder, clear maxCapacity
+  if ((data.type && data.type !== "CLASSROOM") || data.isGroup === true) {
     data.maxCapacity = null;
   }
 
-  // Required on create; cannot be clear on update
+  // Required on create; cannot be cleared on update
   if (!partial && (!data.code || !data.nameTh || !data.nameEn)) {
     return {
       error: {
@@ -152,7 +165,7 @@ async function validateParentZone(branchId, parentId, currentZoneId = null) {
 
   const parent = await prisma.zone.findUnique({
     where: { id: parentId },
-    select: { id: true, branchId: true, parentId: true },
+    select: { id: true, branchId: true, parentId: true, isGroup: true },
   });
 
   if (!parent || parent.branchId !== branchId) {
@@ -165,6 +178,8 @@ async function validateParentZone(branchId, parentId, currentZoneId = null) {
   // Walk up the ancestor chain to prevent circular loops (A -> B -> C -> A)
   if (currentZoneId) {
     let cursorId = parent.parentId;
+    const visited = new Set([parent.id]);
+
     while (cursorId) {
       if (cursorId === currentZoneId) {
         return {
@@ -172,18 +187,21 @@ async function validateParentZone(branchId, parentId, currentZoneId = null) {
           message: "Cannot set a descendant subzone as the parent zone",
         };
       }
-      const ancester = await prisma.zone.findUnique({
+      if (visited.has(cursorId)) break;
+      visited.add(cursorId);
+
+      const ancestor = await prisma.zone.findUnique({
         where: { id: cursorId },
-        select: { parentId: true },
+        select: { id: true, parentId: true },
       });
-      cursorId = ancester?.parentId ?? null;
+      cursorId = ancestor?.parentId ?? null;
     }
   }
 
   return null;
 }
 
-// GET /api/admin/branches/:branchId/zones?q=&type=&active
+// GET /api/admin/branches/:branchId/zones?q=&type=&active=
 export async function listBranchZones(req, res) {
   try {
     const { branchId } = req.params;
@@ -243,7 +261,7 @@ export async function getZone(req, res) {
         .json({ code: "ZONE_NOT_FOUND", message: "Zone not found" });
     }
 
-    // Also provide main zones in the same branch so Edit form can populate parent dropdown
+    // Provide zones in the same branch so Edit form can populate parent dropdown
     const mainZones = await prisma.zone.findMany({
       where: {
         branchId: zone.branchId,
@@ -254,7 +272,13 @@ export async function getZone(req, res) {
         code: true,
         nameTh: true,
         nameEn: true,
+        type: true,
+        isGroup: true,
+        maxCapacity: true,
         isActive: true,
+        _count: {
+          select: { subZones: true },
+        },
       },
       orderBy: { code: "asc" },
     });
@@ -323,6 +347,7 @@ export async function updateZone(req, res) {
         id: true,
         branchId: true,
         type: true,
+        isGroup: true,
         _count: { select: { subZones: true } },
       },
     });
@@ -341,14 +366,17 @@ export async function updateZone(req, res) {
         .json({ code: "NO_CHANGES", message: "No fields to update" });
     }
 
-    // If setting a parentId, make sure this zone doesn't already have subzones
+    // Cannot switch a zone to Leaf (isGroup: false) if it already has subZones
+    if (data.isGroup === false && existing._count.subZones > 0) {
+      return res.status(400).json({
+        code: "HAS_SUBZONES",
+        message:
+          "A zone that contains sub-zones cannot be changed to a single room",
+      });
+    }
+
+    // Validate parentId (supports multi-level nesting: Building -> Floor -> Room)
     if (data.parentId) {
-      if (existing._count.subZones > 0) {
-        return res.status(400).json({
-          code: "HAS_SUBZONES",
-          message: "A zone has subzones cannot become a subzone itself",
-        });
-      }
       const parentError = await validateParentZone(
         existing.branchId,
         data.parentId,
@@ -357,9 +385,10 @@ export async function updateZone(req, res) {
       if (parentError) return res.status(400).json(parentError);
     }
 
-    // If the resulting type is not CLASSROOM, clear maxCapacity
+    // If the resulting type is not CLASSROOM or isGroup is true, clear maxCapacity
     const nextType = data.type ?? existing.type;
-    if (nextType !== "CLASSROOM") {
+    const nextIsGroup = data.isGroup ?? existing.isGroup;
+    if (nextType !== "CLASSROOM" || nextIsGroup === true) {
       data.maxCapacity = null;
     }
 
@@ -400,12 +429,25 @@ export async function setZoneActive(req, res) {
 
     const existing = await prisma.zone.findUnique({
       where: { id: zoneId },
-      select: { id: true },
+      include: {
+        subZones: {
+          where: { isActive: true },
+          select: { id: true },
+        },
+      },
     });
     if (!existing) {
       return res
         .status(404)
         .json({ code: "ZONE_NOT_FOUND", message: "Zone not found" });
+    }
+
+    // Prevent deactivating a parent zone that still has active sub-zones
+    if (!isActive && existing.subZones.length > 0) {
+      return res.status(400).json({
+        code: "HAS_ACTIVE_SUBZONES",
+        message: "Cannot deactivate a zone that still has active sub-zones",
+      });
     }
 
     const zone = await prisma.zone.update({

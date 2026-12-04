@@ -104,6 +104,7 @@ model Zone {
   nameEn              String
   description         String?
   type                ZoneType  @default(CLASSROOM)
+  isGroup             Boolean @default(false) @map("is_group")
   maxCapacity         Int?
   isActive            Boolean  @default(true)
   createdAt           DateTime  @default(now())
@@ -139,8 +140,9 @@ enum TeachingFeeUnit {
 
 model Course {
   id                  String  @id @default(cuid())
-  code                String  @unique
   parentId            String?
+  code                String  @unique
+  isGroup             Boolean @default(false) @map("is_group")
   nameTh              String
   nameEn              String
   descriptionTh       String[]  @default([])
@@ -183,6 +185,7 @@ model Product {
   barcode             String? @unique
   parentId            String?
   category            ProductCategory @default(TEXTBOOK)
+  isGroup             Boolean @default(false) @map("is_group")
   brand               String?
   nameTh              String
   nameEn              String

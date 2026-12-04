@@ -5,14 +5,14 @@ import {
   productName,
   formatDecimalBaht,
   calcVatBreakdown,
-} from "../lib/userLabels";
-import { buildTreeList, getDescendantId } from "../lib/tree.js";
+} from "../lib/userLabels.js";
+import { buildTreeList, getDescendantId, isProductGroup } from "../lib/tree.js";
 
 const EMPTY = {
   code: "",
   barcode: "",
   parentId: "",
-  category: "TEXTBOOK",
+  category: "",
   brand: "",
   nameTh: "",
   nameEn: "",
@@ -29,78 +29,114 @@ const EMPTY = {
 
 const TEXT = {
   th: {
-    basicInfo: "ข้อมูลพื้นฐานสินค้า",
-    code: "รหัสสินค้า",
-    codeHint: "ต.ย. PIANO-PRE-1, INS-YAM-F310, ACC-TUNER",
+    modeLabel: "ประเภทข้อมูลที่ต้องการสร้าง / แก้ไข",
+    modeGroup: "📁 หมวดสินค้าหลัก / หมวดย่อย",
+    modeGroupDesc:
+      "ใช้จัดกลุ่มสินค้า (ไม่ต้องระบุบาร์โค้ด ยี่ห้อ หน่วยนับ หรือราคา)",
+    modeItem: "📦 รายการสินค้า / หนังสือเรียน",
+    modeItemDesc:
+      "สินค้าจริงสำหรับขายหรือผูกกับคอร์สเรียน (ระบุบาร์โค้ด ราคา และ VAT)",
+    lockedGroupHint:
+      "รายการนี้มีสินค้าย่อยอยู่ภายใต้ จึงเป็นหมวดสินค้า (ไม่สามารถเปลี่ยนเป็นรายการสินค้าเดี่ยวได้)",
+    basicInfoGroup: "ข้อมูลหมวดสินค้า (หลัก / ย่อย)",
+    basicInfoItem: "ข้อมูลพื้นฐานสินค้า",
+    codeGroup: "รหัสหมวดสินค้า",
+    codeHintGroup: "ต.ย. PN-PRIMARY-BK, INS-GUITAR, ACC-CABLE",
+    codeItem: "รหัสสินค้า",
+    codeHintItem: "ต.ย. PN-PRIMARY-BK-1, INS-YAM-F310, ACC-TUNER",
     barcode: "บาร์โค้ด (สแกน หรือพิมพ์)",
-    barcodeHint: "ไม่กำหนดต้องระบุ (ต.ย. ISBN หรือ EAN-13 สำหรับเครื่องสแกน)",
+    barcodeHint: "ไม่จำเป็นต้องระบุ (ต.ย. ISBN หรือ EAN-13 สำหรับเครื่องสแกน)",
     category: "หมวดสินค้า",
+    selectCategoryPlaceholder: "- เลือกหมวดสินค้า -",
     brand: "ยี่ห้อ / สำนักพิมพ์",
-    brandHint: "ระบุยี่ห้อสินค้า, สำนักพิมพ์",
-    parentId: "หมวดสินค้าหลัก (ไม่ต้องเลือกในกรณีสินค้านี้เป็นหมวดสินค้าหลัก)",
-    noParent: "-เป็นหมวดสินค้าหลัก-",
-    nameTh: "ชื่อสินค้า (ไทย)",
-    nameEn: "ชื่อสินค้า (English)",
+    brandHint: "ระบุยี่ห้อสินค้า หรือสำนักพิมพ์",
+    parentIdGroup:
+      "อยู่ภายใต้หมวดสินค้าหลัก (เว้นว่างหากเป็นหมวดหลักระดับบนสุด)",
+    parentIdItem: "อยู่ในหมวดสินค้า",
+    noParentGroup: "-เป็นหมวดสินค้าหลักระดับบนสุด-",
+    noParentItem: "-ไม่อยู่ภายใต้หมวดย่อย-",
+    nameThGroup: "ชื่อหมวดสินค้า (ไทย)",
+    nameEnGroup: "ชื่อหมวดสินค้า (อังกฤษ)",
+    nameThItem: "ชื่อสินค้า (ไทย)",
+    nameEnItem: "ชื่อสินค้า (อังกฤษ)",
     pricingSection: "หน่วยนับ, ราคาไม่รวม VAT, มูลค่า VAT",
     unitTh: "หน่วยนับ (ไทย)",
     unitThHint: "ต.ย. เล่ม, ชิ้น, ชุด, ตัว, หลัง",
-    unitEn: "หน่วยนับ (English)",
+    unitEn: "หน่วยนับ (อังกฤษ)",
     unitEnHint: "e.g. book, pcs, set",
     costPrice: "ราคาทุน ไม่รวม VAT (บาท)",
     sellingPrice: "ราคาขาย ไม่รวม VAT (บาท)",
-    priceHint: "ทศนิยม 2 ตำแหน่ง (ไม่ต้องระบุราคากรณีเป็นหมวดสินค้าหลัก)",
+    priceHint: "ทศนิยมไม่เกิน 2 ตำแหน่ง",
     isVat: "มีภาษีมูลค่าเพิ่ม VAT",
     vatPreview: "รวม VAT",
     vatAmountLabel: "VAT",
-    descriptionSection: "รายละเอียดสินค้า (แสดงเป็นหัวข้อบนหน้าเวป)",
-    descriptionTh: "รายละเอียดสินค้า (ไทย)",
-    descriptionEn: "รายละเอียดสินค้า (English)",
-    bulletPlaceholderTh: "ต.ย. หนังสือเรียนวิชาเปียโนพื้นฐานสำหรับเด็ก book 1",
-    bulletPlaceholderEn: "e.g. Primery Piano Book 1",
-    addBullet: "เพิ่มรายละเอียดสินค้า",
+    descriptionSection: "รายละเอียด (แสดงเป็นหัวข้อบนหน้าเวป)",
+    descriptionTh: "รายละเอียด (ไทย)",
+    descriptionEn: "รายละเอียด (อังกฤษ)",
+    bulletPlaceholderTh: "ต.ย. หนังสือเรียนวิชาเปียโนพื้นฐานสำหรับเด็ก Book 1",
+    bulletPlaceholderEn: "e.g. Primary Piano Book 1",
+    addBullet: "เพิ่มรายละเอียด",
     removeBullet: "ลบ",
     displaySection: "ลำดับการแสดงบนหน้าเวป",
-    isHighlighted: "สินค้าไฮไลท์ (แสดงที่ส่วนบนสุดของหน้าเวป)",
-    sortOrder: "ลำดับสำหรับแสดงสินค้า",
-    sortOrderHint: "แสดงเรียงลำดับตามตัวเลข (ค่าจะระบุเป็น 999 กรณีไม่ระบุ)",
+    isHighlighted: "ไฮไลท์ (แสดงที่ส่วนบนสุดของหน้าเวป)",
+    sortOrder: "ลำดับสำหรับแสดงผล",
+    sortOrderHint:
+      "แสดงเรียงลำดับตามตัวเลขน้อยไปมาก (ค่าเริ่มต้น 999 หากไม่ระบุ)",
     cancel: "ยกเลิก",
     saving: "กำลังบันทึก...",
   },
   en: {
-    basicInfo: "Basic product / textbook information",
-    code: "Product code",
-    codeHint: "e.g. PIANO-PRE-1, INS-YAM-F310, ACC-TUNER",
+    modeLabel: "Entry Type",
+    modeGroup: "📁 Main / Sub-Category Group",
+    modeGroupDesc:
+      "Folder to organize products (no barcode, brand, unit, or price needed)",
+    modeItem: "📦 Product / Textbook Item",
+    modeItemDesc:
+      "Actual item sold or linked to courses (includes barcode, price, and VAT)",
+    lockedGroupHint:
+      "This group already contains sub-items and cannot be switched to a single product item.",
+    basicInfoGroup: "Category / Group Information",
+    basicInfoItem: "Basic product / textbook information",
+    codeGroup: "Category code",
+    codeHintGroup: "e.g. PN-PRIMARY-BK, INS-GUITAR, ACC-CABLE",
+    codeItem: "Product code",
+    codeHintItem: "e.g. PN-PRIMARY-BK-1, INS-YAM-F310, ACC-TUNER",
     barcode: "Barcode (scan or type)",
     barcodeHint: "Optional (e.g. ISBN or EAN-13 for barcode scanner)",
     category: "Product category",
+    selectCategoryPlaceholder: "- Select product category -",
     brand: "Brand / Publisher",
-    brandHint: "Brand or Publisher of product",
-    parentId: "Parent product / group (leave blank for main item)",
-    noParent: "-Main Product (no parent)",
-    nameTh: "Product name (Thai)",
-    nameEn: "Product name (English)",
+    brandHint: "Brand or publisher of this product",
+    parentIdGroup: "Parent category (leave blank for top-level main category)",
+    parentIdItem: "Under category / group",
+    noParentGroup: "-Top-Level Main Category-",
+    noParentItem: "-No parent group-",
+    nameThGroup: "Category name (Thai)",
+    nameEnGroup: "Category name (English)",
+    nameThItem: "Product name (Thai)",
+    nameEnItem: "Product name (English)",
     pricingSection: "Counting units, pre-VAT prices & VAT setting",
     unitTh: "Unit (Thai)",
-    unitThHint: "ต.ย. เล่ม, ชิ้น, ชุด, ตัว, หลัง",
+    unitThHint: "e.g. เล่ม, ชิ้น, ชุด, ตัว, หลัง",
     unitEn: "Unit (English)",
     unitEnHint: "e.g. book, pcs, set",
     costPrice: "Cost price excl. VAT (THB)",
     sellingPrice: "Selling price excl. VAT (THB)",
-    priceHint: "Up to 2 decimal places (optional for main group headers)",
+    priceHint: "Up to 2 decimal places",
     isVat: "Subject to VAT",
     vatPreview: "Incl. VAT",
     vatAmountLabel: "VAT",
-    descriptionSection: "Product description bullets (show on /products)",
+    descriptionSection: "Description bullets (show on /products)",
     descriptionTh: "Description bullets (Thai)",
     descriptionEn: "Description bullets (English)",
-    bulletPlaceholderTh: "ต.ย. หนังสือเรียนวิชาเปียโนพื้นฐานสำหรับเด็ก book 1",
-    bulletPlaceholderEn: "e.g. Primery Piano Book 1",
+    bulletPlaceholderTh: "ต.ย. หนังสือเรียนวิชาเปียโนพื้นฐานสำหรับเด็ก Book 1",
+    bulletPlaceholderEn: "e.g. Primary Piano Book 1",
     addBullet: "Add bullet point",
     removeBullet: "Remove",
     displaySection: "Public page display (/products)",
-    isHighlighted: "Highlight this product (pin to the top of /products)",
+    isHighlighted: "Highlight this item (pin to the top of /products)",
     sortOrder: "Display sort order",
-    sortOrderHint: "Lower number appear first (default to 999 if blank)",
+    sortOrderHint: "Lower numbers appear first (defaults to 999 if blank)",
     cancel: "Cancel",
     saving: "Saving...",
   },
@@ -196,6 +232,8 @@ function BulletListEditor({
 export default function ProductForm({
   lang,
   initialValues,
+  initialMode = "item", // "group" | "item"
+  lockedGroup = false,
   availableProducts = [],
   currentProductId = null,
   vatRate = 7,
@@ -207,6 +245,9 @@ export default function ProductForm({
 }) {
   const t = TEXT[lang] ?? TEXT.th;
   const isEditing = Boolean(currentProductId);
+
+  const [mode, setMode] = useState(lockedGroup ? "group" : initialMode);
+  const isGroup = mode === "group";
 
   const [values, setValues] = useState(() => {
     const merged = { ...EMPTY, ...initialValues };
@@ -223,11 +264,12 @@ export default function ProductForm({
     };
   });
 
-  // Build indented tree of parent options, excluding current product and its descendants
+  // Build indented tree of parent options:
+  // Exclude current product & its descendants, AND only allow Group/Category nodes as parents!
   const parentOptions = useMemo(() => {
     const excluded = getDescendantId(availableProducts, currentProductId);
-    const allowed = availableProducts.filter((p) => !excluded.has(p.id));
-    return buildTreeList(allowed);
+    const fullTree = buildTreeList(availableProducts);
+    return fullTree.filter((p) => !excluded.has(p.id) && isProductGroup(p));
   }, [availableProducts, currentProductId]);
 
   function setField(e) {
@@ -260,6 +302,14 @@ export default function ProductForm({
         }
       }
 
+      // If user picks a parent category, inherit its category automatically
+      if (name === "parentId" && value) {
+        const parentNode = availableProducts.find((p) => p.id === value);
+        if (parentNode?.category) {
+          next.category = parentNode.category;
+        }
+      }
+
       return next;
     });
   }
@@ -278,10 +328,11 @@ export default function ProductForm({
 
     onSubmit({
       code: values.code,
-      barcode: values.barcode.trim() || null,
+      isGroup,
+      barcode: isGroup ? null : values.barcode.trim() || null,
       parentId: values.parentId || null,
       category: values.category,
-      brand: values.brand.trim() || null,
+      brand: isGroup ? null : values.brand.trim() || null,
       nameTh: values.nameTh,
       nameEn: values.nameEn,
       descriptionTh: values.descriptionTh
@@ -290,11 +341,11 @@ export default function ProductForm({
       descriptionEn: values.descriptionEn
         .map((line) => line.trim())
         .filter(Boolean),
-      unitTh: values.unitTh.trim() || "ชิ้น",
-      unitEn: values.unitEn.trim() || "pcs",
-      costPrice: toNullableDecimal(values.costPrice),
-      sellingPrice: toNullableDecimal(values.sellingPrice),
-      isVat: Boolean(values.isVat),
+      unitTh: isGroup ? "-" : values.unitTh.trim() || "ชิ้น",
+      unitEn: isGroup ? "-" : values.unitEn.trim() || "pcs",
+      costPrice: isGroup ? null : toNullableDecimal(values.costPrice),
+      sellingPrice: isGroup ? null : toNullableDecimal(values.sellingPrice),
+      isVat: isGroup ? false : Boolean(values.isVat),
       isHighlighted: Boolean(values.isHighlighted),
       sortOrder: values.sortOrder !== "" ? Number(values.sortOrder) : 999,
     });
@@ -313,23 +364,58 @@ export default function ProductForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      {/* 0. Mode Selector: Category/Group vs Product Item */}
+      <Section title={t.modeLabel}>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setMode("group")}
+            className={`text-left rounded-xl border p-4 transition cursor-pointer ${
+              isGroup
+                ? "border-amber-400 bg-amber-400/10 text-slate-100"
+                : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700"
+            }`}
+          >
+            <p className="text-sm font-semibold text-amber-300">
+              {t.modeGroup}
+            </p>
+            <p className="text-xs text-slate-400 mt-1">{t.modeGroupDesc}</p>
+          </button>
+
+          <button
+            type="button"
+            disabled={lockedGroup}
+            onClick={() => !lockedGroup && setMode("item")}
+            className={`text-left rounded-xl border p-4 transition ${
+              !isGroup
+                ? "border-amber-400 bg-amber-400/10 text-slate-100 cursor-pointer"
+                : lockedGroup
+                  ? "border-slate-800/60 bg-slate-950/40 text-slate-600 cursor-not-allowed"
+                  : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 cursor-pointer"
+            }`}
+          >
+            <p className="text-sm font-semibold text-emerald-300">
+              {t.modeItem}
+            </p>
+            <p className="text-xs text-slate-400 mt-1">{t.modeItemDesc}</p>
+          </button>
+        </div>
+        {lockedGroup && (
+          <p className="text-xs text-amber-400/90">{t.lockedGroupHint}</p>
+        )}
+      </Section>
+
       {/* 1. Basic info */}
-      <Section title={t.basicInfo}>
+      <Section title={isGroup ? t.basicInfoGroup : t.basicInfoItem}>
         <div className="grid sm:grid-cols-2 gap-5">
-          <Field label={t.code} required hint={t.codeHint}>
+          <Field
+            label={isGroup ? t.codeGroup : t.codeItem}
+            required
+            hint={isGroup ? t.codeHintGroup : t.codeHintItem}
+          >
             <input
               name="code"
               value={values.code}
-              onChange={setField}
-              className={inputClass}
-              autoComplete="off"
-            />
-          </Field>
-
-          <Field label={t.barcode} hint={t.barcodeHint}>
-            <input
-              name="barcode"
-              value={values.barcode}
               onChange={setField}
               className={inputClass}
               autoComplete="off"
@@ -343,6 +429,9 @@ export default function ProductForm({
               onChange={setField}
               className={inputClass}
             >
+              <option value="" disabled>
+                {t.selectCategoryPlaceholder}
+              </option>
               {PRODUCT_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
                   {productCategoryLabel(cat, lang)}
@@ -351,34 +440,52 @@ export default function ProductForm({
             </select>
           </Field>
 
-          <Field label={t.brand} hint={t.brandHint}>
-            <input
-              name="brand"
-              value={values.brand}
-              onChange={setField}
-              className={inputClass}
-            />
-          </Field>
+          {!isGroup && (
+            <>
+              <Field label={t.barcode} hint={t.barcodeHint}>
+                <input
+                  name="barcode"
+                  value={values.barcode}
+                  onChange={setField}
+                  className={inputClass}
+                  autoComplete="off"
+                />
+              </Field>
 
-          <Field label={t.parentId}>
-            <select
-              name="parentId"
-              value={values.parentId}
-              onChange={setField}
-              className={inputClass}
-            >
-              <option value="">{t.noParent}</option>
-              {parentOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {"\u00A0\u00A0\u00A0".repeat(p.depth)}
-                  {p.depth > 0 ? "↳ " : ""}
-                  {p.code} — {productName(p, lang)}
+              <Field label={t.brand} hint={t.brandHint}>
+                <input
+                  name="brand"
+                  value={values.brand}
+                  onChange={setField}
+                  className={inputClass}
+                />
+              </Field>
+            </>
+          )}
+
+          <div className="sm:col-span-2">
+            <Field label={isGroup ? t.parentIdGroup : t.parentIdItem}>
+              <select
+                name="parentId"
+                value={values.parentId}
+                onChange={setField}
+                className={inputClass}
+              >
+                <option value="">
+                  {isGroup ? t.noParentGroup : t.noParentItem}
                 </option>
-              ))}
-            </select>
-          </Field>
+                {parentOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {"\u00A0\u00A0\u00A0".repeat(p.depth)}
+                    {p.depth > 0 ? "↳ " : "📁 "}
+                    {p.code} — {productName(p, lang)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
 
-          <Field label={t.nameTh} required>
+          <Field label={isGroup ? t.nameThGroup : t.nameThItem} required>
             <input
               name="nameTh"
               value={values.nameTh}
@@ -387,7 +494,7 @@ export default function ProductForm({
             />
           </Field>
 
-          <Field label={t.nameEn} required>
+          <Field label={isGroup ? t.nameEnGroup : t.nameEnItem} required>
             <input
               name="nameEn"
               value={values.nameEn}
@@ -398,92 +505,94 @@ export default function ProductForm({
         </div>
       </Section>
 
-      {/* 2. Units, Pre-VAT Prices & VAT */}
-      <Section title={t.pricingSection}>
-        <div className="grid sm:grid-cols-2 gap-5">
-          <Field label={t.unitTh} required hint={t.unitThHint}>
-            <input
-              name="unitTh"
-              value={values.unitTh}
-              onChange={setField}
-              className={inputClass}
-            />
-          </Field>
-
-          <Field label={t.unitEn} required hint={t.unitEnHint}>
-            <input
-              name="unitEn"
-              value={values.unitEn}
-              onChange={setField}
-              className={inputClass}
-            />
-          </Field>
-
-          <div>
-            <Field label={t.costPrice} hint={t.priceHint}>
+      {/* 2. Units, Pre-VAT Prices & VAT (Only shown for Leaf Product Items!) */}
+      {!isGroup && (
+        <Section title={t.pricingSection}>
+          <div className="grid sm:grid-cols-2 gap-5">
+            <Field label={t.unitTh} required hint={t.unitThHint}>
               <input
-                type="number"
-                min="0"
-                step="0.01"
-                name="costPrice"
-                value={values.costPrice}
+                name="unitTh"
+                value={values.unitTh}
                 onChange={setField}
                 className={inputClass}
               />
             </Field>
-            {values.isVat && costBreakdown && (
-              <p className="text-xs text-amber-300/90 mt-1.5">
-                {t.vatAmountLabel} {vatRate}%:{" "}
-                {formatDecimalBaht(costBreakdown.vatAmount)} • {t.vatPreview}:{" "}
-                <span className="font-semibold">
-                  {formatDecimalBaht(costBreakdown.totalAmount)}
-                </span>
-              </p>
-            )}
-          </div>
 
-          <div>
-            <Field label={t.sellingPrice} hint={t.priceHint}>
+            <Field label={t.unitEn} required hint={t.unitEnHint}>
               <input
-                type="number"
-                min="0"
-                step="0.01"
-                name="sellingPrice"
-                value={values.sellingPrice}
+                name="unitEn"
+                value={values.unitEn}
                 onChange={setField}
                 className={inputClass}
               />
             </Field>
-            {values.isVat && sellingBreakdown && (
-              <p className="text-xs text-amber-300/90 mt-1.5">
-                {t.vatAmountLabel} {vatRate}%:{" "}
-                {formatDecimalBaht(sellingBreakdown.vatAmount)} • {t.vatPreview}
-                :{" "}
-                <span className="font-semibold">
-                  {formatDecimalBaht(sellingBreakdown.totalAmount)}
-                </span>
-              </p>
-            )}
+
+            <div>
+              <Field label={t.costPrice} hint={t.priceHint}>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  name="costPrice"
+                  value={values.costPrice}
+                  onChange={setField}
+                  className={inputClass}
+                />
+              </Field>
+              {values.isVat && costBreakdown && (
+                <p className="text-xs text-amber-300/90 mt-1.5">
+                  {t.vatAmountLabel} {vatRate}%:{" "}
+                  {formatDecimalBaht(costBreakdown.vatAmount)} • {t.vatPreview}:{" "}
+                  <span className="font-semibold">
+                    {formatDecimalBaht(costBreakdown.totalAmount)}
+                  </span>
+                </p>
+              )}
+            </div>
+
+            <div>
+              <Field label={t.sellingPrice} hint={t.priceHint}>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  name="sellingPrice"
+                  value={values.sellingPrice}
+                  onChange={setField}
+                  className={inputClass}
+                />
+              </Field>
+              {values.isVat && sellingBreakdown && (
+                <p className="text-xs text-emerald-300 mt-1.5">
+                  {t.vatAmountLabel} {vatRate}%:{" "}
+                  {formatDecimalBaht(sellingBreakdown.vatAmount)} •{" "}
+                  {t.vatPreview}:{" "}
+                  <span className="font-semibold">
+                    {formatDecimalBaht(sellingBreakdown.totalAmount)}
+                  </span>
+                </p>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="pt-1">
-          <label className="inline-flex items-center gap-3 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              name="isVat"
-              checked={values.isVat}
-              onChange={setField}
-              className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-400 focus:ring-amber-400"
-            />
-            <span className="text-sm font-medium text-slate-200">
-              🧾 {t.isVat} ({vatRate}%)
-            </span>
-          </label>
-        </div>
-      </Section>
+          <div className="pt-1">
+            <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name="isVat"
+                checked={values.isVat}
+                onChange={setField}
+                className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-400 focus:ring-amber-400"
+              />
+              <span className="text-sm font-medium text-slate-200">
+                🧾 {t.isVat} ({vatRate}%)
+              </span>
+            </label>
+          </div>
+        </Section>
+      )}
 
-      {/* 3. Bullet-Point Descriptio */}
+      {/* 3. Bullet-Point Description */}
       <Section title={t.descriptionSection}>
         <div className="grid sm:grid-cols-2 gap-6">
           <BulletListEditor

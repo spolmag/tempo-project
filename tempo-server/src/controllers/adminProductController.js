@@ -13,6 +13,7 @@ const PRODUCT_SELECT = {
   barcode: true,
   parentId: true,
   category: true,
+  isGroup: true,
   brand: true,
   nameTh: true,
   nameEn: true,
@@ -70,7 +71,7 @@ function cleanStringArray(value) {
     .filter(Boolean);
 }
 
-// Parse option whole integer >= min (return {value} or {error})
+// Parse optional whole integer >= min (return {value} or {error})
 function parseOptionInt(raw, min, errorCode, defaultEmpty = null) {
   if (raw === null || raw === "" || raw === undefined) {
     return { value: defaultEmpty };
@@ -82,7 +83,7 @@ function parseOptionInt(raw, min, errorCode, defaultEmpty = null) {
   return { value: num };
 }
 
-// Parse optin decimal >= min rounded to 2 decimal places {return {value} or {error}}
+// Parse optional decimal >= min rounded to 2 decimal places (return {value} or {error})
 function parseOptionDecimal(raw, min, errorCode, defaultEmpty = null) {
   if (raw === null || raw === "" || raw === undefined) {
     return { value: defaultEmpty };
@@ -112,7 +113,12 @@ function readProductInput(body, { partial = false } = {}) {
     data.code = code;
   }
 
-  // 2. Optional barcode
+  // 2. Group / Folder flag (true = Main/Sub-Category Group, false = Leaf Product)
+  if (!partial || has("isGroup")) {
+    data.isGroup = Boolean(body.isGroup);
+  }
+
+  // 3. Optional barcode
   if (!partial || has("barcode")) {
     const rawBarcode = clean(body.barcode);
     if (!rawBarcode) {
@@ -125,7 +131,7 @@ function readProductInput(body, { partial = false } = {}) {
     }
   }
 
-  // 3. Bilingual product name
+  // 4. Bilingual product name
   if (!partial || has("nameTh")) {
     const nameTh = clean(body.nameTh);
     if (!nameTh) {
@@ -142,26 +148,29 @@ function readProductInput(body, { partial = false } = {}) {
     data.nameEn = nameEn;
   }
 
-  // 4. Category (TEXTBOOK | INSTRUMENT | ACCESSORY | OTHER)
+  // 5. Category (TEXTBOOK | INSTRUMENT | ACCESSORY | OTHER)
   if (!partial || has("category")) {
-    const category = clean(body.category) || "TEXTBOOK";
+    const category = clean(body.category);
+    if (!category) {
+      return { error: { code: "MISSING_FIELDS" } };
+    }
     if (!PRODUCT_CATEGORIES.includes(category)) {
       return { error: { code: "INVALID_PRODUCT_CATEGORY" } };
     }
     data.category = category;
   }
 
-  // Optinal Brand / Publisher
+  // 6. Optional Brand / Publisher
   if (!partial || has("brand")) {
     data.brand = clean(body.brand);
   }
 
-  // 5. Optional parent product ID (null = Main Product / Group)
+  // 7. Optional parent product ID (null = Main Product / Group)
   if (!partial || has("parentId")) {
     data.parentId = clean(body.parentId);
   }
 
-  // 6. Bullet-point descriptions (String{})
+  // 8. Bullet-point descriptions (String[])
   if (!partial || has("descriptionTh")) {
     data.descriptionTh = cleanStringArray(body.descriptionTh);
   }
@@ -169,7 +178,7 @@ function readProductInput(body, { partial = false } = {}) {
     data.descriptionEn = cleanStringArray(body.descriptionEn);
   }
 
-  // 7. Bilingual counting units
+  // 9. Bilingual counting units
   if (!partial || has("unitTh")) {
     data.unitTh = clean(body.unitTh) || "ชิ้น";
   }
@@ -177,7 +186,7 @@ function readProductInput(body, { partial = false } = {}) {
     data.unitEn = clean(body.unitEn) || "pcs";
   }
 
-  // 8. Optional Pre-VAT Prices (Decimal(10, 2) >= 0) & VAT flag
+  // 10. Optional Pre-VAT Prices (Decimal(10, 2) >= 0) & VAT flag
   if (!partial || has("costPrice")) {
     const res = parseOptionDecimal(body.costPrice, 0, "INVALID_COST_PRICE");
     if (res.error) return res;
@@ -198,7 +207,7 @@ function readProductInput(body, { partial = false } = {}) {
     data.isVat = Boolean(body.isVat);
   }
 
-  // 9. Highlight flag & Sort Order (default 999)
+  // 11. Highlight flag & Sort Order (default 999)
   if (!partial || has("isHighlighted")) {
     data.isHighlighted = Boolean(body.isHighlighted);
   }
@@ -209,10 +218,21 @@ function readProductInput(body, { partial = false } = {}) {
     data.sortOrder = res.value;
   }
 
+  // If this is a Category Group folder, clear item-specific fields
+  if (data.isGroup === true) {
+    data.barcode = null;
+    data.brand = null;
+    data.unitTh = "-";
+    data.unitEn = "-";
+    data.costPrice = null;
+    data.sellingPrice = null;
+    data.isVat = false;
+  }
+
   return { data };
 }
 
-// Verify parent product exists and does not create a cirlular loop
+// Verify parent product exists and does not create a circular loop
 async function validateParentProduct({ parentId, currentProductId = null }) {
   if (!parentId) return { ok: true };
 
@@ -222,7 +242,7 @@ async function validateParentProduct({ parentId, currentProductId = null }) {
 
   const parentProduct = await prisma.product.findUnique({
     where: { id: parentId },
-    select: { id: true, parentId: true },
+    select: { id: true, parentId: true, isGroup: true },
   });
 
   if (!parentProduct) {
@@ -265,7 +285,7 @@ function getUniqueConflictCode(err) {
 // GET /api/admin/products/options
 export async function getProductFormOptions(req, res) {
   try {
-    const products = await prisma.product.findMany({
+    const rawProducts = await prisma.product.findMany({
       where: { isActive: true },
       orderBy: [
         { isHighlighted: "desc" },
@@ -278,19 +298,25 @@ export async function getProductFormOptions(req, res) {
         barcode: true,
         parentId: true,
         category: true,
+        isGroup: true,
         brand: true,
         nameTh: true,
         nameEn: true,
+        costPrice: true,
+        sellingPrice: true,
         isVat: true,
         isHighlighted: true,
         sortOrder: true,
+        _count: {
+          select: { subProducts: true },
+        },
       },
     });
 
     res.json({
       categories: PRODUCT_CATEGORIES,
       vatRate: VAT_RATE,
-      products,
+      products: rawProducts.map(serializeProduct),
     });
   } catch (err) {
     console.error("getProductFormOptions error", err);
@@ -406,6 +432,11 @@ export async function updateProduct(req, res) {
 
     const target = await prisma.product.findUnique({
       where: { id },
+      select: {
+        id: true,
+        isGroup: true,
+        _count: { select: { subProducts: true } },
+      },
     });
     if (!target) {
       return res.status(404).json({ code: "PRODUCT_NOT_FOUND" });
@@ -413,6 +444,11 @@ export async function updateProduct(req, res) {
 
     const { data, error } = readProductInput(req.body, { partial: true });
     if (error) return res.status(400).json(error);
+
+    // Prevent switching a Product Group that contains subProducts into a single Leaf item
+    if (data.isGroup === false && target._count.subProducts > 0) {
+      return res.status(400).json({ code: "HAS_ACTIVE_SUBPRODUCTS" });
+    }
 
     if (data.parentId !== undefined) {
       const parentCheck = await validateParentProduct({
@@ -469,7 +505,7 @@ export async function setProductStatus(req, res) {
       return res.status(404).json({ code: "PRODUCT_NOT_FOUND" });
     }
 
-    // Prevent deactivate a parent product that still has active sub-products
+    // Prevent deactivating a parent product that still has active sub-products
     if (!isActive && target.subProducts.length > 0) {
       return res.status(400).json({ code: "HAS_ACTIVE_SUBPRODUCTS" });
     }

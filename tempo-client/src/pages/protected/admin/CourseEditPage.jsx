@@ -9,6 +9,7 @@ import {
 } from "../../../services/adminCourses.js";
 import { courseName } from "../../../lib/userLabels.js";
 import { courseErrorMessage } from "../../../lib/courseErrors.js";
+import { isCourseGroup } from "../../../lib/tree.js";
 
 const TEXT = {
   th: {
@@ -130,6 +131,8 @@ export default function CourseEditPage({ lang }) {
           key={target.id}
           lang={lang}
           currentCourseId={target.id}
+          initialMode={isCourseGroup(target) ? "group" : "item"}
+          lockedGroup={(target._count?.subCourses ?? 0) > 0}
           initialValues={toFormValues(target)}
           availableCourses={availableCourses}
           availableTextbooks={availableTextbooks}

@@ -9,7 +9,7 @@ function compareNodes(a, b) {
   return (a.code || "").localeCompare(b.code || "");
 }
 
-// Flatten a list of {id, parentId} items into tree order witk `depth` (0, 1, 2, ...)
+// Flatten a list of {id, parentId} items into tree order with `depth`, `hasChildren`, and `isLeaf`
 export function buildTreeList(items = []) {
   const byId = new Map(items.map((item) => [item.id, item]));
   const childrenMap = new Map();
@@ -36,9 +36,22 @@ export function buildTreeList(items = []) {
   function walk(node, depth) {
     if (visited.has(node.id)) return;
     visited.add(node.id);
-    result.push({ ...node, depth });
 
     const children = childrenMap.get(node.id) || [];
+    const subCount =
+      node._count?.subProducts ??
+      node._count?.subCourses ??
+      node._count?.subZones ??
+      0;
+    const hasChildren = children.length > 0 || subCount > 0;
+
+    result.push({
+      ...node,
+      depth,
+      hasChildren,
+      isLeaf: !hasChildren,
+    });
+
     for (const child of children) {
       walk(child, depth + 1);
     }
@@ -51,8 +64,37 @@ export function buildTreeList(items = []) {
   return result;
 }
 
+// Helper: Determine if a Product node is a Category/Group header
+export function isProductGroup(product) {
+  if (!product) return false;
+  if (product.isGroup === true) return true;
+  if (product.hasChildren || (product._count?.subProducts ?? 0) > 0) {
+    return true;
+  }
+  return false;
+}
+
+// Helper: Determine if a Course node is a Category/Group header
+export function isCourseGroup(course) {
+  if (!course) return false;
+  if (course.isGroup === true) return true;
+  if (course.hasChildren || (course._count?.subCourses ?? 0) > 0) {
+    return true;
+  }
+  return false;
+}
+
+// Helper: Determine if a Zone node is a Main/Sub-Zone Group header
+export function isZoneGroup(zone) {
+  if (!zone) return false;
+  if (zone.isGroup === true) return true;
+  if (zone.hasChildren || (zone._count?.subZones ?? 0) > 0) {
+    return true;
+  }
+  return false;
+}
+
 // Get a set containing `targetId` and all of its descendants (children, grandchildren, etc.)
-// Used to prevent selecting a zone's own descendant as its parent
 export function getDescendantId(items = [], targetId) {
   const excluded = new Set();
   if (!targetId) return excluded;
