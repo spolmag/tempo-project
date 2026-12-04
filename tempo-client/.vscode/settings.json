@@ -2,5 +2,6 @@
   "editor.quickSuggestions": {
     "strings": "on"
   },
-  "tailwindCSS.experimental.configFile": null
+  "tailwindCSS.experimental.configFile": "src/index.css",
+  "tailwindCSS.classAttributes": ["class", "className", ".*Class.*"]
 }

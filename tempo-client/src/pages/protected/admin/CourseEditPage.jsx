@@ -53,6 +53,7 @@ function toFormValues(c) {
     fullTimeTeachingFee: c.fullTimeTeachingFee ?? "",
     partTimeTeachingFee: c.partTimeTeachingFee ?? "",
     teachingFeeUnit: c.teachingFeeUnit ?? "PER_CLASS",
+    textbookIds: Array.isArray(c.textbookIds) ? c.textbookIds : [],
     isHighlighted: Boolean(c.isHighlighted),
     sortOrder: c.sortOrder ?? 999,
   };
@@ -65,6 +66,7 @@ export default function CourseEditPage({ lang }) {
 
   const [target, setTarget] = useState(null);
   const [availableCourses, setAvailableCourses] = useState([]);
+  const [availableTextbooks, setAvailableTextbooks] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -77,6 +79,7 @@ export default function CourseEditPage({ lang }) {
         if (cancelled) return;
         setTarget(courseData.course);
         setAvailableCourses(optionsData.courses ?? []);
+        setAvailableTextbooks(optionsData.textbooks ?? []);
       })
       .catch((err) => {
         if (!cancelled) setLoadError(courseErrorMessage(err, lang));
@@ -129,6 +132,7 @@ export default function CourseEditPage({ lang }) {
           currentCourseId={target.id}
           initialValues={toFormValues(target)}
           availableCourses={availableCourses}
+          availableTextbooks={availableTextbooks}
           submitting={submitting}
           error={submitError}
           submitLabel={t.save}

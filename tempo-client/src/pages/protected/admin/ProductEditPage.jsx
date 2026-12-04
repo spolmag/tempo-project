@@ -119,6 +119,39 @@ export default function ProductEditPage({ lang }) {
         </p>
       )}
       <div className="mb-6" />
+
+      {loadError ? (
+        <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm rounded-xl px-4 py-3">
+          {loadError}
+        </div>
+      ) : !target ? (
+        <p className="text-slate-500">{t.loading}</p>
+      ) : (
+        <ProductForm
+          key={target.id}
+          lang={lang}
+          currentProductId={target.id}
+          initialValues={toFormValues(target)}
+          availableProducts={availableProducts}
+          vatRate={vatRate}
+          submitting={submitting}
+          error={submitError}
+          submitLabel={t.save}
+          onSubmit={handleSubmit}
+          onCancel={() => navigate("/admin/products")}
+        />
+      )}
+
+      <ActionModal
+        open={Boolean(updatedProduct)}
+        variant="success"
+        title={t.successTitle}
+        badge={updatedProduct?.code}
+        heading={productName(updatedProduct, lang)}
+        message={t.successMessage}
+        confirmLabel={t.closeButton}
+        onConfirm={() => navigate("/admin/products")}
+      />
     </div>
   );
 }

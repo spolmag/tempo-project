@@ -46,7 +46,7 @@ const TEXT = {
     addSubProduct: "➕ สินค้าย่อย",
     edit: "แก้ไข",
     deactivate: "ปิดใช้งาน",
-    activate: "เปืดใช้งาน",
+    activate: "เปิดใช้งาน",
     cancel: "ยกเลิก",
     processing: "กำลังดำเนินการ...",
     closeButton: "รับทราบ",
@@ -110,7 +110,7 @@ const TEXT = {
         confirmDesc: "Are you sure you want to deactivate this product?",
         confirmBtn: "Deactivate product",
         successTitle: "Product deactivated",
-        successDesc: "The product status has been set ti inactive.",
+        successDesc: "The product status has been set to inactive.",
       },
       activate: {
         confirmTitle: "Confirm product activation",

@@ -3,13 +3,13 @@ const MESSAGES = {
     MISSING_FIELDS:
       "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน (รหัสสินค้า, ชื่อสินค้า(ไทย), ชื่อสินค้า(อังกฤษ))",
     INVALID_PRODUCT_CODE:
-      "รหัสสินค้าไม่ถูกต้อง (ใช้ A-Z, 0-9, - หรือ _, 2-20 ตัวอักษร",
+      "รหัสสินค้าไม่ถูกต้อง (ใช้ A-Z, 0-9, - หรือ _, 2-20 ตัวอักษร)",
     PRODUCT_CODE_TAKEN: "รหัสสินค้านี้มีอยู่ในระบบแล้ว",
     INVALID_BARCODE:
       "บาร์โค้ดไม่ถูกต้อง (ใช้ตัวอักษร, ตัวเลข, ., - หรือ _, ยาว 3-50 ตัวอักษร)",
     BARCODE_TAKEN: "บาร์โค้ดนี้มีอยู่ในระบบแล้ว",
     INVALID_PRODUCT_CATEGORY: "หมวดสินค้าไม่ถูกต้อง",
-    INVALID_COST_PRICE: "ราคาทุน ตัองระบุเป็นตัวเลข ตั้งแต่ 0 ขึ้นไป",
+    INVALID_COST_PRICE: "ราคาทุน ต้องระบุเป็นตัวเลข ตั้งแต่ 0 ขึ้นไป",
     INVALID_SELLING_PRICE: "ราคาขาย ต้องระบุเป็นตัวเลข ตั้งแต่ 0 ขึ้นไป",
     INVALID_SORT_ORDER: "ลำดับการแสดงผล ต้องระบุเป็นตัวเลข ตั้งแต่ 0 ขึ้นไป",
     PARENT_PRODUCT_NOT_FOUND: "ไม่พบหมวดสินค้าหลักที่เลือก",
@@ -17,7 +17,7 @@ const MESSAGES = {
     CIRCULAR_PRODUCT_HIERARCHY:
       "ไม่สามารถเลือกหมวดสินค้าย่อยของตัวเองมาเป็นหมวดสินค้าหลักได้",
     HAS_ACTIVE_SUBPRODUCTS:
-      "ไม่สามารถปิดสถานะหมวดสินค้าหลักที่ยังมีหมวดสินค้าย่่อยสถานะเปิดใช้งานอยู่ได้",
+      "ไม่สามารถปิดสถานะหมวดสินค้าหลักที่ยังมีหมวดสินค้าย่อยสถานะเปิดใช้งานอยู่ได้",
     PRODUCT_NOT_FOUND: "ไม่พบข้อมูลสินค้า",
     FORBIDDEN: "คุณไม่มีสิทธิ์ทำรายการนี้",
     NETWORK_ERROR: "เกิดปัญหาในการเชื่อมต่อกับเซิร์ฟเวอร์",
@@ -27,7 +27,7 @@ const MESSAGES = {
     MISSING_FIELDS:
       "Please fill in all required fields (Product code, Thai name, and English name)",
     INVALID_PRODUCT_CODE:
-      "Invalid product code (use A-Z, 0-9, - or _, 2-20 characters",
+      "Invalid product code (use A-Z, 0-9, - or _, 2-20 characters)",
     PRODUCT_CODE_TAKEN: "This product code is already in use",
     INVALID_BARCODE:
       "Invalid barcode (use letters, digits, ., - or _, 3-50 characters)",

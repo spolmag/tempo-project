@@ -7,6 +7,8 @@ import {
   TEACHING_FEE_UNITS,
   teachingFeeUnitLabel,
   courseName,
+  productName,
+  formatDecimalBaht,
 } from "../lib/userLabels.js";
 import { buildTreeList, getDescendantId } from "../lib/tree.js";
 
@@ -25,6 +27,7 @@ const EMPTY = {
   fullTimeTeachingFee: "",
   partTimeTeachingFee: "",
   teachingFeeUnit: "PER_CLASS",
+  textbookIds: [],
   isHighlighted: false,
   sortOrder: "",
 };
@@ -51,6 +54,10 @@ const TEXT = {
     partTimeTeachingFee: "ค่าสอนครูพาร์ทไทม์ (บาท)",
     teachingFeeUnit: "รูปแบบการจ่ายค่าตอบแทนครู",
     feeHint: "เว้นว่างได้กรณีเป็นคอร์สหลัก",
+    textbookSection: "หนังสือเรียน",
+    textbooksHint:
+      "ระบุหนังสือเรียนที่ใช้ในคอร์สนี้ เว้นว่างได้กรณีที่เป็นคอร์สหลัก",
+    noTextbooks: "ยังไม่มีข้อมูลหนังสือเรียน",
     displaySection: "การแสดงบนหน้าเวป (/courses)",
     isHighlighted: "ไฮไลท์ (แสดงบนส่วนบนสุดของหน้า)",
     sortOrder: "ลำดับการแสดงผล",
@@ -86,6 +93,9 @@ const TEXT = {
     partTimeTeachingFee: "Part-time teacher fee (THB)",
     teachingFeeUnit: "Teaching fee unit",
     feeHint: "Whole baht amount (optional for main header course)",
+    textbookSection: "Course textbooks",
+    textbooksHint: "Select one or more textbooks use in this course (optional)",
+    noTextbooks: "No active textbooks available in the system",
     displaySection: "Public page display (/courses)",
     isHighlighted: "Highlight this course (pin to top of /courses)",
     sortOrder: "Display sort order",
@@ -193,6 +203,7 @@ export default function CourseForm({
   lang,
   initialValues,
   availableCourses = [],
+  availableTextbooks = [],
   currentCourseId = null,
   submitLabel,
   submitting,
@@ -201,6 +212,7 @@ export default function CourseForm({
   onCancel,
 }) {
   const t = TEXT[lang] ?? TEXT.th;
+
   const [values, setValues] = useState(() => {
     const merged = { ...EMPTY, ...initialValues };
     return {
@@ -213,6 +225,7 @@ export default function CourseForm({
         Array.isArray(merged.descriptionEn) && merged.descriptionEn.length > 0
           ? merged.descriptionEn
           : [""],
+      textbookIds: Array.isArray(merged.textbookIds) ? merged.textbookIds : [],
     };
   });
 
@@ -223,8 +236,14 @@ export default function CourseForm({
     return buildTreeList(allowed);
   }, [availableCourses, currentCourseId]);
 
+  const orderedTextbooks = useMemo(
+    () => buildTreeList(availableTextbooks),
+    [availableTextbooks],
+  );
+
   function setField(e) {
     const { name, value, type, checked } = e.target;
+
     setValues((v) => ({
       ...v,
       [name]:
@@ -243,9 +262,19 @@ export default function CourseForm({
     }));
   }
 
+  function toggleTextbook(bookId) {
+    setValues((v) => {
+      const current = Array.isArray(v.textbookIds) ? v.textbookIds : [];
+      const exists = current.includes(bookId);
+      const nextIds = exists
+        ? current.filter((id) => id !== bookId)
+        : [...current, bookId];
+      return { ...v, textbookIds: nextIds };
+    });
+  }
+
   function handleSubmit(e) {
     e.preventDefault();
-
     const toNullableInt = (val) =>
       val !== "" && val !== null ? Number(val) : null;
 
@@ -268,6 +297,7 @@ export default function CourseForm({
       fullTimeTeachingFee: toNullableInt(values.fullTimeTeachingFee),
       partTimeTeachingFee: toNullableInt(values.partTimeTeachingFee),
       teachingFeeUnit: values.teachingFeeUnit,
+      textbookIds: values.textbookIds,
       isHighlighted: Boolean(values.isHighlighted),
       sortOrder: values.sortOrder !== "" ? Number(values.sortOrder) : 999,
     });
@@ -441,7 +471,57 @@ export default function CourseForm({
         </div>
       </Section>
 
-      {/* 4. Bullet-Point Description */}
+      {/* 4. Course Textbooks */}
+      <Section title={t.textbookSection}>
+        <p className="text-xs text-slate-400">{t.textbooksHint}</p>
+        {orderedTextbooks.length === 0 ? (
+          <p className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs text-slate-500">
+            {t.noTextbooks}
+          </p>
+        ) : (
+          <div className="grid sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+            {orderedTextbooks.map((book) => {
+              const checked = values.textbookIds.includes(book.id);
+              const priceStr = formatDecimalBaht(book.sellingPrice);
+              return (
+                <label
+                  key={book.id}
+                  style={{ marginLeft: `${book.depth * 14}px` }}
+                  className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs cursor-pointer select-none transition ${
+                    checked
+                      ? "border-amber-400/60 bg-amber-400/10 text-slate-100"
+                      : "border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleTextbook(book.id)}
+                      className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-400 focus:ring-amber-400 shrink-0"
+                    />
+                    <div className="truncate">
+                      <span className="font-mono font-bold text-amber-400 mr-1.5">
+                        {book.depth > 0 ? `↳ ${book.code}` : book.code}
+                      </span>
+                      <span className="font-medium">
+                        {productName(book, lang)}
+                      </span>
+                    </div>
+                  </div>
+                  {priceStr && (
+                    <span className="text-[11px] font-semibold text-emerald-300 shrink-0">
+                      {priceStr}
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </Section>
+
+      {/* 5. Bullet-Point Description */}
       <Section title={t.descriptionSection}>
         <div className="grid sm:grid-cols-2 gap-6">
           <BulletListEditor
@@ -463,7 +543,7 @@ export default function CourseForm({
         </div>
       </Section>
 
-      {/* 5. Display & Sorting */}
+      {/* 6. Display & Sorting */}
       <Section title={t.displaySection}>
         <div className="grid sm:grid-cols-2 gap-5 items-start">
           <Field label={t.sortOrder} hint={t.sortOrderHint}>

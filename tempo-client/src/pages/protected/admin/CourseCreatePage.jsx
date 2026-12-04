@@ -41,6 +41,7 @@ export default function CourseCreatePage({ lang }) {
   const initialParentCode = searchParams.get("parentCode") || "";
 
   const [availableCourses, setAvailableCourses] = useState([]);
+  const [availableTextbooks, setAvailableTextbooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -51,7 +52,10 @@ export default function CourseCreatePage({ lang }) {
     let cancelled = false;
     fetchCourseFormOptions()
       .then((data) => {
-        if (!cancelled) setAvailableCourses(data.courses ?? []);
+        if (!cancelled) {
+          setAvailableCourses(data.courses ?? []);
+          setAvailableTextbooks(data.textbooks ?? []);
+        }
       })
       .catch((err) => {
         if (!cancelled) setLoadError(courseErrorMessage(err, lang));
@@ -102,6 +106,7 @@ export default function CourseCreatePage({ lang }) {
             code: initialParentCode ? `${initialParentCode}-` : "",
           }}
           availableCourses={availableCourses}
+          availableTextbooks={availableTextbooks}
           submitLabel={t.submit}
           submitting={submitting}
           error={submitError}
