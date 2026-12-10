@@ -1,0 +1,847 @@
+import prisma from "../lib/prisma.js";
+
+const STOCK_PURPOSE = ["FOR_SALE", "EQUIPMENT"];
+const SERIAL_REGEX = /^[A-Za-z0-9._/-]{2,60}$/;
+
+function clean(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function cleanSerialList(raw) {
+  if (!Array.isArray(raw)) return { list: [], hasDuplicates: false };
+  const seen = new Set();
+  const list = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const sn = item.trim().toUpperCase();
+    if (!sn) continue;
+    list.push(sn);
+    seen.add(sn);
+  }
+  return { list, hasDuplicates: seen.size !== list.length };
+}
+
+function serializeDecimal(val) {
+  return val !== null && val !== undefined ? Number(val) : null;
+}
+
+// Verify branch exists & user is allowed to write to this branch
+// ADMIN can write to any active branch; MANAGER/STAFF must be assigned to the branch
+async function verifyBranchWriteAccess(user, branchId) {
+  if (!branchId) {
+    return { error: { status: 400, code: "MISSING_BRANCH" } };
+  }
+
+  const branch = await prisma.branch.findUnique({
+    where: { id: branchId },
+    select: {
+      id: true,
+      code: true,
+      nameTh: true,
+      nameEn: true,
+      isActive: true,
+    },
+  });
+
+  if (!branch || !branch.isActive) {
+    return { error: { status: 403, code: "BRANCH_FORBIDDEN" } };
+  }
+
+  if (user.role === "ADMIN") {
+    return { branch };
+  }
+
+  const access = await prisma.userBranch.findUnique({
+    where: {
+      userId_branchId: {
+        userId: user.id,
+        branchId,
+      },
+    },
+  });
+
+  if (!access) {
+    return { error: { status: 403, code: "BRANCH_FORBIDDEN" } };
+  }
+
+  return { branch };
+}
+
+// GET /api/inventory/options?branchId=...
+// Returns all active branches, zones for the selected branch, and active products
+export async function getInventoryOptions(req, res) {
+  try {
+    const branchId =
+      clean(req.query.branchId) || clean(req.headers["x-branch-id"]);
+
+    const [branches, zones, rawProducts] = await Promise.all([
+      prisma.branch.findMany({
+        where: { isActive: true },
+        orderBy: { code: "asc" },
+        select: {
+          id: true,
+          code: true,
+          nameTh: true,
+          nameEn: true,
+        },
+      }),
+      branchId
+        ? prisma.zone.findMany({
+            where: { branchId, isActive: true },
+            orderBy: { code: "asc" },
+            select: {
+              id: true,
+              branchId: true,
+              parentId: true,
+              code: true,
+              nameTh: true,
+              nameEn: true,
+              type: true,
+              isGroup: true,
+              maxCapacity: true,
+              _count: { select: { subZones: true } },
+            },
+          })
+        : Promise.resolve([]),
+      prisma.product.findMany({
+        where: { isActive: true },
+        orderBy: [
+          { isHighlighted: "desc" },
+          { sortOrder: "asc" },
+          { code: "asc" },
+        ],
+        select: {
+          id: true,
+          code: true,
+          barcode: true,
+          parentId: true,
+          category: true,
+          isGroup: true,
+          serialTracking: true,
+          brand: true,
+          nameTh: true,
+          nameEn: true,
+          unitTh: true,
+          unitEn: true,
+          costPrice: true,
+          sellingPrice: true,
+          isVat: true,
+          isHighlighted: true,
+          sortOrder: true,
+          _count: { select: { subProducts: true } },
+        },
+      }),
+    ]);
+
+    const products = rawProducts.map((p) => ({
+      ...p,
+      costPrice: serializeDecimal(p.costPrice),
+      sellingPrice: serializeDecimal(p.sellingPrice),
+    }));
+
+    res.json({
+      branches,
+      zones,
+      products,
+      purposes: STOCK_PURPOSE,
+    });
+  } catch (err) {
+    console.error("getInventoryOptions error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// GET /api/inventory/stocks?branchId=&zoneId=&category=&purpose=&search=
+// Staff can view stock in their own branch OR any other branch
+export async function listInventoryStocks(req, res) {
+  try {
+    const { branchId, zoneId, category, purpose, search } = req.query;
+
+    const where = {
+      quantity: { gt: 0 },
+    };
+
+    if (branchId) where.branchId = branchId;
+    if (zoneId) where.zoneId = zoneId;
+    if (purpose && STOCK_PURPOSE.includes(purpose)) where.purpose = purpose;
+
+    const productWhere = {};
+    if (category) productWhere.category = category;
+
+    const q = clean(search);
+    if (q) {
+      productWhere.OR = [
+        { code: { contains: q, mode: "insensitive" } },
+        { barcode: { contains: q, mode: "insensitive" } },
+        { brand: { contains: q, mode: "insensitive" } },
+        { nameTh: { contains: q, mode: "insensitive" } },
+        { nameEn: { contains: q, mode: "insensitive" } },
+      ];
+    }
+
+    if (Object.keys(productWhere).length > 0) {
+      where.product = productWhere;
+    }
+
+    const rawStocks = await prisma.inventoryStock.findMany({
+      where,
+      orderBy: [
+        { branch: { code: "asc" } },
+        { zone: { code: "asc" } },
+        { product: { code: "asc" } },
+      ],
+      select: {
+        id: true,
+        branchId: true,
+        zoneId: true,
+        productId: true,
+        purpose: true,
+        quantity: true,
+        reservedQty: true,
+        updatedAt: true,
+        branch: {
+          select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
+        zone: {
+          select: {
+            id: true,
+            code: true,
+            nameTh: true,
+            nameEn: true,
+            type: true,
+            parent: {
+              select: { id: true, code: true, nameTh: true, nameEn: true },
+            },
+          },
+        },
+        product: {
+          select: {
+            id: true,
+            code: true,
+            barcode: true,
+            category: true,
+            serialTracking: true,
+            brand: true,
+            nameTh: true,
+            nameEn: true,
+            unitTh: true,
+            unitEn: true,
+            costPrice: true,
+            sellingPrice: true,
+            isVat: true,
+          },
+        },
+      },
+    });
+
+    const stocks = rawStocks.map((s) => ({
+      ...s,
+      availableQty: Math.max(0, s.quantity - s.reservedQty),
+      product: {
+        ...s.product,
+        costPrice: serializeDecimal(s.product.costPrice),
+        sellingPrice: serializeDecimal(s.product.sellingPrice),
+      },
+    }));
+
+    res.json({ stocks });
+  } catch (err) {
+    console.error("listInventoryStock error :", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// GET /api/inventory/serials?branchId=&zoneId=&productId=&purpose=&status=
+export async function listSerialItems(req, res) {
+  try {
+    const {
+      branchId,
+      zoneId,
+      productId,
+      purpose,
+      status = "IN_STOCK",
+    } = req.query;
+
+    const where = {};
+    if (branchId) where.branchId = branchId;
+    if (zoneId) where.zoneId = zoneId;
+    if (productId) where.productId = productId;
+    if (purpose && STOCK_PURPOSE.includes(purpose)) where.purpose = purpose;
+    if (status) where.status = status;
+
+    const rawSerials = await prisma.inventorySerialItem.findMany({
+      where,
+      orderBy: { serialNumber: "asc" },
+      select: {
+        id: true,
+        productId: true,
+        serialNumber: true,
+        status: true,
+        purpose: true,
+        branchId: true,
+        zoneId: true,
+        unitCost: true,
+        note: true,
+        createdAt: true,
+        product: {
+          select: {
+            id: true,
+            code: true,
+            nameTh: true,
+            nameEn: true,
+            brand: true,
+          },
+        },
+        zone: {
+          select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
+      },
+    });
+
+    const serialItems = rawSerials.map((item) => ({
+      ...item,
+      unitCost: serializeDecimal(item.unitCost),
+    }));
+
+    res.json({ serialItems });
+  } catch (err) {
+    console.error("listSerialItems error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// GET /api/inventory/movements?branchId=&productId=&type=&limit=50
+export async function listInventoryMovements(req, res) {
+  try {
+    const { branchId, productId, type } = req.query;
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+
+    const where = {};
+    if (branchId) {
+      where.OR = [{ fromBranchId: branchId }, { toBranchId: branchId }];
+    }
+    if (productId) where.productId = productId;
+    if (type) where.type = type;
+
+    const rawMovements = await prisma.inventoryMovement.findMany({
+      where,
+      take: limit,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        type: true,
+        productId: true,
+        quantity: true,
+        serialNumbers: true,
+        fromBranchId: true,
+        fromZoneId: true,
+        fromPurpose: true,
+        toBranchId: true,
+        toZoneId: true,
+        toPurpose: true,
+        unitCost: true,
+        referenceCode: true,
+        note: true,
+        createdById: true,
+        createdAt: true,
+        product: {
+          select: {
+            id: true,
+            code: true,
+            nameTh: true,
+            nameEn: true,
+            unitTh: true,
+            unitEn: true,
+          },
+        },
+        fromBranch: {
+          select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
+        fromZone: {
+          select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
+        toBranch: {
+          select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
+        toZone: {
+          select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
+      },
+    });
+
+    const movements = rawMovements.map((m) => ({
+      ...m,
+      unitCost: serializeDecimal(m.unitCost),
+    }));
+
+    res.json({ movements });
+  } catch (err) {
+    console.error("listInventoryMovements error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// POST /api/inventory/receive
+// Receive stock into a specify Leaf Zone + Purpose (FOR_SALE or EQUIPMENT)
+export async function receiveStock(req, res) {
+  try {
+    const body = req.body ?? {};
+    const branchId = clean(body.branchId) || clean(req.headers["x-branch-id"]);
+    const zoneId = clean(body.zoneId);
+    const productId = clean(body.productId);
+    const purpose = clean(body.purpose) || "FOR_SALE";
+    const referenceCode = clean(body.referenceCode);
+    const note = clean(body.note);
+
+    // 1. Check user permission on this branch
+    const branchCheck = await verifyBranchWriteAccess(req.user, branchId);
+    if (branchCheck.error) {
+      return res
+        .status(branchCheck.error.status)
+        .json({ code: branchCheck.error.code });
+    }
+
+    if (!zoneId || !productId || !STOCK_PURPOSE.includes(purpose)) {
+      return res.status(400).json({ code: "MISSING_FIELDS" });
+    }
+
+    // 2. Verify Zone is an active leaf Zone in this branch
+    const zone = await prisma.zone.findUnique({
+      where: { id: zoneId },
+      select: {
+        id: true,
+        branchId: true,
+        isGroup: true,
+        isActive: true,
+        _count: { select: { subZones: true } },
+      },
+    });
+
+    if (!zone || !zone.isActive || zone.branchId !== branchId) {
+      return res.status(400).json({ code: "ZONE_NOT_FOUND" });
+    }
+    if (zone.isGroup || zone._count.subZones > 0) {
+      return res.status(400).json({ code: "CANNOT_USE_GROUP_ZONE" });
+    }
+
+    // 3. Verify Product is an active Leaf Product
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        id: true,
+        code: true,
+        isGroup: true,
+        isActive: true,
+        serialTracking: true,
+        costPrice: true,
+        _count: { select: { subProducts: true } },
+      },
+    });
+
+    if (!product || !product.isActive) {
+      return res.status(400).json({ code: "PRODUCT_NOT_FOUND" });
+    }
+    if (product.isGroup || product._count.subProducts > 0) {
+      return res.status(400).json({ code: "CANNOT_USE_GROUP_PRODUCT" });
+    }
+
+    // 4. Validate Quantity & Serial Numbers based on product.serialTracking
+    const { list: serialNumbers, hasDuplicates } = cleanSerialList(
+      body.serialNumbers,
+    );
+    if (hasDuplicates) {
+      return res.status(400).json({ code: "DUPLICATE_SERIAL_NUMBERS" });
+    }
+
+    for (const sn of serialNumbers) {
+      if (!SERIAL_REGEX.test(sn)) {
+        return res
+          .status(400)
+          .json({ code: "INVALID_SERIAL_NUMBER", serialNumber: sn });
+      }
+    }
+
+    let quantity = Number(body.quantity);
+
+    if ((product.serialTracking = "ALWAYS")) {
+      if (serialNumbers.length === 0) {
+        return res.status(400).json({ code: "SERIAL_NUMBER_REQUIRED" });
+      }
+      quantity = serialNumbers.length;
+    } else if (product.serialTracking === "NONE") {
+      if (serialNumbers.length > 0) {
+        return res.status(400).json({ code: "SERIAL_NOT_ALLOWED_FOR_PRODUCT" });
+      }
+      if (!Number.isInteger(quantity) || quantity < 1) {
+        return res.status(400).json({ code: "INVALID_QUANTITY" });
+      }
+    } else {
+      // AT_SALE: can receive bulk quantity OR with serial numbers
+      if (serialNumbers.length > 0) {
+        quantity = serialNumbers.length;
+      } else if (!Number.isInteger(quantity) || quantity < 1) {
+        return res.status(400).json({ code: "INVALID_QUANTITY" });
+      }
+    }
+
+    // OPtional unitCost (defaults to product.costPrice if not provided)
+    let unitCost =
+      product.costPrice !== null ? Number(product.costPrice) : null;
+    if (
+      body.unitCost !== undefined &&
+      body.unitCost !== null &&
+      body.unitCost !== ""
+    ) {
+      const parsedCost = Number(body.unitCost);
+      if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+        return res.status(400).json({ code: "INVALID_UNIT_COST" });
+      }
+      unitCost = Math.round(parsedCost * 100) / 100;
+    }
+
+    // Check if any serial number already exists for this product
+    if (serialNumbers.length > 0) {
+      const existingSerials = await prisma.inventorySerialItem.findMany({
+        where: {
+          productId,
+          serialNumber: { in: serialNumbers },
+        },
+        select: { serialNumber: true },
+      });
+
+      if (existingSerials.length > 0) {
+        return res.status(409).json({
+          code: "SERIAL_NUMBER_ALREADY_EXISTS",
+          serialNumbers: existingSerials.map((s) => s.serialNumber),
+        });
+      }
+    }
+
+    // 6. Execute Receive inside a transaction
+    const result = await prisma.$transaction(async (tx) => {
+      const stock = await tx.inventoryStock.upsert({
+        where: {
+          branchId_zoneId_productId_purpose: {
+            branchId,
+            zoneId,
+            productId,
+            purpose,
+          },
+        },
+        create: {
+          branchId,
+          zoneId,
+          productId,
+          purpose,
+          quantity,
+        },
+        update: {
+          quantity: { increment: quantity },
+        },
+      });
+
+      if (serialNumbers.length > 0) {
+        await tx.inventorySerialItem.createMany({
+          data: serialNumbers.map((sn) => ({
+            productId,
+            serialNumber: sn,
+            status: "IN_STOCK",
+            purpose,
+            branchId,
+            zoneId,
+            unitCost,
+            note,
+            createdById: req.user.id,
+            updatedById: req.user.id,
+          })),
+        });
+      }
+
+      const movement = await tx.inventoryMovement.create({
+        data: {
+          type: "RECEIVE",
+          productId,
+          quantity,
+          serialNumbers,
+          toBranchId: branchId,
+          toZoneId: zoneId,
+          toPurpose: purpose,
+          unitCost,
+          referenceCode,
+          note,
+          createdById: req.user.id,
+        },
+      });
+
+      return { stock, movement };
+    });
+
+    res.status(201).json(result);
+  } catch (err) {
+    console.error("receiveStock error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// POST /api/inventory/move
+// Move stock within the SAME branch (zone A -> zone B and/or FOR_SALE <-> EQUIPMENT)
+// No manager approval need
+export async function moveStockInBranch(req, res) {
+  try {
+    const body = req.body ?? {};
+    const branchId = clean(body.branchId) || clean(req.headers["x-branch-id"]);
+    const productId = clean(body.productId);
+    const fromZoneId = clean(body.fromZoneId);
+    const fromPurpose = clean(body.fromPurpose);
+    const toZoneId = clean(body.toZoneId);
+    const toPurpose = clean(body.toPurpose);
+    const note = clean(body.note);
+
+    // 1. Check user permissionon this branch
+    const branchCheck = await verifyBranchWriteAccess(req.user, branchId);
+    if (branchCheck.error) {
+      return res
+        .status(branchCheck.error.status)
+        .json({ code: branchCheck.error.code });
+    }
+
+    if (
+      !productId ||
+      !fromZoneId ||
+      !toZoneId ||
+      !STOCK_PURPOSE.includes(fromPurpose) ||
+      !STOCK_PURPOSE.includes(toPurpose)
+    ) {
+      return res.status(400).json({ code: "MISSING_FIELDS" });
+    }
+
+    if (fromZoneId === toZoneId && fromPurpose === toPurpose) {
+      return res.status(400).json({ code: "SAME_SOURCE_AND_DESTINATION" });
+    }
+
+    // 2. Verify destination zone is an active Leaf zone in the same branch
+    const toZone = await prisma.zone.findUnique({
+      where: { id: toZoneId },
+      select: {
+        id: true,
+        branchId: true,
+        isGroup: true,
+        isActive: true,
+        _count: { select: { subZones: true } },
+      },
+    });
+
+    if (!toZone || !toZone.isActive || toZone.branchId !== branchId) {
+      return res.status(400).json({ code: "ZONE_NOT_FOUND" });
+    }
+    if (toZone.isGroup || toZone._count.subZones > 0) {
+      return res.status(400).json({ code: "CANNOT_USE_GROUP_ZONE" });
+    }
+
+    // 3. Check source stock availability
+    const sourceStock = await prisma.inventoryStock.findUnique({
+      where: {
+        branchId_zoneId_productId_purpose: {
+          branchId,
+          zoneId: fromZoneId,
+          productId,
+          purpose: fromPurpose,
+        },
+      },
+      include: {
+        product: {
+          select: {
+            id: true,
+            serialTracking: true,
+            costPrice: true,
+          },
+        },
+      },
+    });
+
+    if (!sourceStock) {
+      return res.status(400).json({ code: "INSUFFICIENT_STOCK" });
+    }
+
+    const availableQty = sourceStock.quantity - sourceStock.reservedQty;
+    const { list: serialNumbers, hasDuplicates } = cleanSerialList(
+      body.serialNumbers,
+    );
+    if (hasDuplicates) {
+      return res.status(400).json({ code: "DUPLICATE_SERIAL_NUMBERS" });
+    }
+
+    for (const sn of serialNumbers) {
+      if (!SERIAL_REGEX.test(sn)) {
+        return res
+          .status(400)
+          .json({ code: "INVALID_SERIAL_NUMBER", serialNumber: sn });
+      }
+    }
+
+    const tracking = sourceStock.product.serialTracking;
+    let quantity = Number(body.quantity);
+
+    // 4. Validate serial rules:
+    // - ALWAYS: must provide serialNumbers
+    // - AT_SALE: If moving to EQUIPMENT, require serialNumbers so classroom asset have serials
+    if (
+      tracking === "ALWAYS" ||
+      (tracking === "AT_SALE" && toPurpose === "EQUIPMENT")
+    ) {
+      if (serialNumbers.length === 0) {
+        return res.status(400).json({ code: "SERIAL_NUMBERS_REQUIRED" });
+      }
+      quantity = serialNumbers.length;
+    } else if (tracking === "NONE") {
+      if (serialNumbers.length > 0) {
+        return res.status(400).json({ code: "SERIAL_NOT_ALLOWED_FOR_PRODUCT" });
+      }
+      if (!Number.isInteger(quantity) || quantity < 1) {
+        return res.status(400).json({ code: "INVALID_QUANTITY" });
+      }
+    } else {
+      // AT_SALE moving to FOR_SALE: optional serials or bulk quantity
+      if (serialNumbers.length > 0) {
+        quantity = serialNumbers.length;
+      } else if (!Number.isInteger(quantity) || quantity < 1) {
+        return res.status(400).json({ code: "INVALID_QUANTITY" });
+      }
+    }
+
+    if (quantity > availableQty) {
+      return res.status(400).json({ code: "INSUFFICIENT_STOCK" });
+    }
+
+    // 5. Verify serial items if serialNumbers were provided
+    let existingSerialsToMove = [];
+    let newSerialsToRegister = [];
+
+    if (serialNumbers.length > 0) {
+      const foundSerials = await prisma.inventorySerialItem.findMany({
+        where: {
+          productId,
+          serialNumber: { in: serialNumbers },
+        },
+      });
+
+      const foundMap = new Map(foundSerials.map((s) => [s.serialNumber, s]));
+
+      for (const sn of serialNumbers) {
+        const item = foundMap.get(sn);
+        if (item) {
+          // Must currently be IN_STOCK at the source zone & purpose
+          if (
+            item.status !== "IN_STOCK" ||
+            item.branchId !== branchId ||
+            item.zoneId !== fromZoneId ||
+            item.purpose !== fromPurpose
+          ) {
+            return res.status(400).json({
+              code: "SERIAL_NOT_IN_SOURCE_ZONE",
+              serialNumber: sn,
+            });
+          }
+          existingSerialsToMove.push(sn);
+        } else {
+          //  Not registerd yet: allowed ONLY for AT_SALE items received in bulk
+          if (tracking !== "AT_SALE") {
+            return res.status(400).json({
+              code: "SERIAL_NOT_FOUND",
+              serialNumber: sn,
+            });
+          }
+          newSerialsToRegister.push(sn);
+        }
+      }
+    }
+
+    // 6. Execute move inside transaction
+    const result = await prisma.$transaction(async (tx) => {
+      const updatedSource = await tx.inventoryStock.update({
+        where: { id: sourceStock.id },
+        data: {
+          quantity: { decrement: quantity },
+        },
+      });
+
+      const updatedTarget = await tx.inventoryStock.upsert({
+        where: {
+          branchId_zoneId_productId_purpose: {
+            branchId,
+            zoneId: toZoneId,
+            productId,
+            purpose: toPurpose,
+          },
+        },
+        create: {
+          branchId,
+          zoneId: toZoneId,
+          productId,
+          purpose: toPurpose,
+          quantity,
+        },
+        update: {
+          quantity: { increment: quantity },
+        },
+      });
+
+      if (existingSerialsToMove.length > 0) {
+        await tx.inventorySerialItem.updateMany({
+          where: {
+            productId,
+            serialNumber: { in: existingSerialsToMove },
+          },
+          data: {
+            zoneId: toZoneId,
+            purpose: toPurpose,
+            updatedById: req.user.id,
+          },
+        });
+      }
+
+      if (newSerialsToRegister.length > 0) {
+        await tx.inventorySerialItem.createMany({
+          data: newSerialsToRegister.map((sn) => ({
+            productId,
+            serialNumber: sn,
+            status: "IN_STOCK",
+            purpose: toPurpose,
+            branchId,
+            zoneId: toZoneId,
+            unitCost: sourceStock.product.costPrice,
+            note,
+            createdById: req.user.id,
+            updatedById: req.user.id,
+          })),
+        });
+      }
+
+      const movement = await tx.inventoryMovement.create({
+        data: {
+          type: "INTERNAL_MOVE",
+          productId,
+          quantity,
+          serialNumbers,
+          fromBranchId: branchId,
+          fromZoneId,
+          fromPurpose,
+          toBranchId: branchId,
+          toZoneId,
+          toPurpose,
+          note,
+          createdById: req.user.id,
+        },
+      });
+
+      return { updatedSource, updatedTarget, movement };
+    });
+
+    res.json(result);
+  } catch (err) {
+    console.error("moveStockInBranch error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}

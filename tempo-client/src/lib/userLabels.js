@@ -145,7 +145,7 @@ export function formatBaht(amount) {
   if (amount === null || amount === undefined || amount === "") return null;
   const num = Number(amount);
   if (Number.isNaN(num)) return null;
-  return `${num.toLocaleString("en-US")} ฿`;
+  return `${num.toLocaleString("en-US")}`;
 }
 
 export const PRODUCT_CATEGORIES = [

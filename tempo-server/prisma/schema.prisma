@@ -77,6 +77,12 @@ model Branch {
 
   userAccess          UserBranch[]
   zones               Zone[]
+  stocks              InventoryStock[]
+  serialItems         InventorySerialItem[]
+  movementsFrom       InventoryMovement[]   @relation("MovementFromBranch")
+  movementsTo         InventoryMovement[]   @relation("MovementToBranch")
+  outgoingTransferRequests  StockTransferRequest[]  @relation("TransferSourceBranch")
+  incomingTransferRequests  StockTransferRequest[]  @relation("TransferTargetBranch")
 
   @@map("branches")
 }
@@ -115,6 +121,12 @@ model Zone {
   branch              Branch  @relation(fields: [branchId], references: [id])
   parent              Zone?   @relation("ZoneHierarchy", fields: [parentId], references: [id])
   subZones            Zone[]  @relation("ZoneHierarchy")
+  stocks              InventoryStock[]
+  serialItems         InventorySerialItem[]
+  movementsFrom       InventoryMovement[] @relation("MovementFromZone")
+  movementsTo         InventoryMovement[] @relation("MovementToZone")
+  outgoingTransferRequests  StockTransferRequest[]  @relation("TransferSourceZone")
+  incomingTransferRequests  StockTransferRequest[]  @relation("TransferTargetZone")
 
   @@unique([branchId, code])
   @@index([branchId])
@@ -179,6 +191,12 @@ enum ProductCategory {
   OTHER
 }
 
+enum SerialTrackingMode {
+  NONE    // Textbook, accessories: never uses serial numbers
+  AT_SALE // Bulk receive allowed: serial required when sold or assigned as classroom equipment
+  ALWAYS  // High-value instruments: serial required immediately when receiving into stock
+}
+
 model Product {
   id                  String  @id @default(cuid())
   code                String  @unique
@@ -186,6 +204,7 @@ model Product {
   parentId            String?
   category            ProductCategory @default(TEXTBOOK)
   isGroup             Boolean @default(false) @map("is_group")
+  serialTracking      SerialTrackingMode  @default(NONE)
   brand               String?
   nameTh              String
   nameEn              String
@@ -206,9 +225,157 @@ model Product {
 
   parent              Product?  @relation("ProductHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
   subProducts         Product[] @relation("ProductHierarchy")
+  stocks              InventoryStock[]
+  serialItems         InventorySerialItem[]
+  movements           InventoryMovement[]
+  transferRequests    StockTransferRequest[]
 
   @@index([category])
   @@index([parentId])
   @@index([isHighlighted, sortOrder])
   @@map("products")
+}
+
+enum StockPurpose {
+  FOR_SALE    // In Showroom or Stock Room waiting to be sold
+  EQUIPMENT   // In classroom, Reception, or Office used as school assets/equipment
+}
+
+enum SerialItemStatus {
+  IN_STOCK    // Available in branch (FOR_SALE or EQUIPMENT)
+  IN_TRANSIT  // Reserved / moving between branches
+  SOLD        // Sold to a student/customer (for waranty lookup)
+  WRITTEN_OFF // Broken / lost / retired
+}
+
+enum MovementType {
+  RECEIVE       // New stock received into branch
+  INTERNAL_MOVE // Same-branch move (Zone A -> Zone B, or FOR_SALE <-> EQUIPMENT)
+  TRANSFER_OUT  // Sent to another branch
+  TRANSFER_IN   // Recieved from another branch
+  SALE          // Sold to customer/student
+  ADJUSTMENT    // Damaged / stock count correction
+}
+
+enum TransferRequestStatus {
+  PENDING_APPROVAL  // Waiting for Source & Target Branch Managers
+  APPROVED          // Both managers approved (stock reserved / in transit)
+  COMPLETED         // Target branch confirmed receipt into their Zone
+  REJECTED          // Rejected by either manager
+  CANCELLED         // Cancelled by requester before completion
+}
+
+model InventoryStock {
+  id                String    @id @default(cuid())
+  branchId          String
+  zoneId            String
+  productId         String
+  purpose           StockPurpose  @default(FOR_SALE)
+  quantity          Int   @default(0)
+  reservedQty       Int   @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  branch            Branch    @relation(fields: [branchId], references: [id])
+  zone              Zone      @relation(fields: [zoneId], references: [id])
+  product           Product   @relation(fields: [productId], references: [id])
+
+  @@unique([branchId, zoneId, productId, purpose])
+  @@index([branchId, productId])
+  @@index([zoneId])
+  @@map("inventory_stocks")
+}
+
+model InventorySerialItem {
+  id                String    @id @default(cuid())
+  productId         String
+  serialNumber      String
+  status            SerialItemStatus  @default(IN_STOCK)
+  purpose           StockPurpose      @default(FOR_SALE)
+  branchId          String?
+  zoneId            String?
+  unitCost          Decimal?  @db.Decimal(10,2)
+  soldAt            DateTime?
+  warrantyExpAt     DateTime?
+  note              String?
+  createdById       String?
+  updatedById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  product           Product   @relation(fields: [productId], references: [id])
+  branch            Branch?   @relation(fields: [branchId], references: [id])
+  zone              Zone?     @relation(fields: [zoneId], references: [id])
+
+  @@unique([productId, serialNumber])
+  @@index([serialNumber])
+  @@index([branchId, productId, status])
+  @@map("inventory_serial_items")
+}
+
+model InventoryMovement {
+  id                String    @id @default(cuid())
+  type              MovementType
+  productId         String
+  quantity          Int
+  serialNumbers     String[]  @default([])
+  fromBranchId      String?
+  fromZoneId        String?
+  fromPurpose       StockPurpose?
+  toBranchId        String?
+  toZoneId          String?
+  toPurpose         StockPurpose?
+  unitCost          Decimal   @db.Decimal(10, 2)
+  referenceCode     String?
+  note              String?
+  createdById       String
+  createdAt         DateTime  @default(now())
+
+  product           Product   @relation(fields: [productId], references: [id])
+  fromBranch        Branch?   @relation("MovementFromBranch", fields: [fromBranchId], references: [id])
+  fromZone          Zone?     @relation("MovementFromZone", fields: [fromZoneId], references: [id])
+  toBranch          Branch?   @relation("MovementToBranch", fields: [toBranchId], references: [id])
+  toZone            Zone?     @relation("MovementToZone", fields: [toZoneId], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([fromBranchId, createdAt])
+  @@index([toBranchId, createdAt])
+  @@map("inventory_movements")
+}
+
+model StockTransferRequest {
+  id                String    @id @default(cuid())
+  requestNo         String    @unique
+  status            TransferRequestStatus @default(PENDING_APPROVAL)
+  productId         String
+  quantity          Int
+  serialNumbers     String[]  @default([])
+  sourceBranchId    String
+  sourceZoneId      String?
+  sourcePurpose     StockPurpose  @default(FOR_SALE)
+  targetBranchId    String
+  targetZoneId      String
+  targetPurpose     StockPurpose  @default(FOR_SALE)
+  reason            String?
+  rejectReason      String?
+  requestedById     String
+  targetApprovedById  String?
+  targetApprovedAt  DateTime?
+  sourceApprovedById  String?
+  sourceApprovedAt  DateTime?
+  completedById     String?
+  completedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  product           Product   @relation(fields: [productId], references: [id])
+  sourceBranch      Branch    @relation("TransferSourceBranch", fields: [sourceBranchId], references: [id])
+  sourceZone        Zone?     @relation("TransferSourceZone", fields: [sourceZoneId], references: [id])
+  targetBranch      Branch    @relation("TransferTargetBranch", fields: [targetBranchId], references: [id])
+  targetZone        Zone      @relation("TransferTargetZone", fields: [targetZoneId], references: [id])
+
+  @@index([sourceBranchId, status])
+  @@index([targetBranchId, status])
+  @@index([productId])
+  @@map("stock_transfer_requests")
 }

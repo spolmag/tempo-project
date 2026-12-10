@@ -4,6 +4,7 @@ const PRODUCT_CODE_REGEX = /^[A-Z0-9_-]{2,20}$/;
 const BARCODE_REGEX = /^[A-Za-z0-9._-]{3,50}$/;
 
 const PRODUCT_CATEGORIES = ["TEXTBOOK", "INSTRUMENT", "ACCESSORY", "OTHER"];
+const SERIAL_TRACKING_MODES = ["NONE", "AT_SALE", "ALWAYS"];
 
 export const VAT_RATE = Number(process.env.VAT_RATE ?? 7);
 
@@ -14,6 +15,7 @@ const PRODUCT_SELECT = {
   parentId: true,
   category: true,
   isGroup: true,
+  serialTracking: true,
   brand: true,
   nameTh: true,
   nameEn: true,
@@ -160,6 +162,15 @@ function readProductInput(body, { partial = false } = {}) {
     data.category = category;
   }
 
+  // 5.5 Serial Tracking Mode (NONE | AT_SALE | ALWAYS)
+  if (!partial || has("serialTracking")) {
+    const mode = clean(body.serialTracking) || "NONE";
+    if (!SERIAL_TRACKING_MODES.includes(mode)) {
+      return { error: { code: "INVALID_SERIAL_TRACKING" } };
+    }
+    data.serialTracking = mode;
+  }
+
   // 6. Optional Brand / Publisher
   if (!partial || has("brand")) {
     data.brand = clean(body.brand);
@@ -222,6 +233,7 @@ function readProductInput(body, { partial = false } = {}) {
   if (data.isGroup === true) {
     data.barcode = null;
     data.brand = null;
+    data.serialTracking = "NONE";
     data.unitTh = "-";
     data.unitEn = "-";
     data.costPrice = null;
@@ -299,6 +311,7 @@ export async function getProductFormOptions(req, res) {
         parentId: true,
         category: true,
         isGroup: true,
+        serialTracking: true,
         brand: true,
         nameTh: true,
         nameEn: true,
@@ -315,6 +328,7 @@ export async function getProductFormOptions(req, res) {
 
     res.json({
       categories: PRODUCT_CATEGORIES,
+      serialTrackingModes: SERIAL_TRACKING_MODES,
       vatRate: VAT_RATE,
       products: rawProducts.map(serializeProduct),
     });
