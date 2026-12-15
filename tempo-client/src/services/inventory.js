@@ -1,0 +1,74 @@
+import { apiFetch } from "../lib/api.js";
+
+export function fetchInventoryOptions(branchId = "") {
+  const params = new URLSearchParams();
+  if (branchId) params.set("branchId", branchId);
+  const qs = params.toString();
+  return apiFetch(`/api/inventory/options${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchInventoryStocks({
+  branchId = "",
+  zoneId = "",
+  category = "",
+  purpose = "",
+  search = "",
+} = {}) {
+  const params = new URLSearchParams();
+  if (branchId) params.set("branchId", branchId);
+  if (zoneId) params.set("zoneId", zoneId);
+  if (category) params.set("category", category);
+  if (purpose) params.set("purpose", purpose);
+  if (search) params.set("search", search);
+
+  const qs = params.toString();
+  return apiFetch(`/api/inventory/stocks${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchSerialItems({
+  branchId = "",
+  zoneId = "",
+  productId = "",
+  purpose = "",
+  status = "IN_STOCK",
+} = {}) {
+  const params = new URLSearchParams();
+  if (branchId) params.set("branchId", branchId);
+  if (zoneId) params.set("zoneId", zoneId);
+  if (productId) params.set("productId", productId);
+  if (purpose) params.set("purpose", purpose);
+  if (status) params.set("status", status);
+
+  const qs = params.toString();
+  return apiFetch(`/api/inventory/serials${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchInventoryMovements({
+  branchId = "",
+  productId = "",
+  type = "",
+  limit = 50,
+} = {}) {
+  const params = new URLSearchParams();
+  if (branchId) params.set("branchId", branchId);
+  if (productId) params.set("productId", productId);
+  if (type) params.set("type", type);
+  if (limit) params.set("limit", String(limit));
+
+  const qs = params.toString();
+  return apiFetch(`/api/inventory/movements${qs ? `?${qs}` : ""}`);
+}
+
+export function receiveStock(payload) {
+  return apiFetch("/api/inventory/receive", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function moveStockInBranch(payload) {
+  return apiFetch("/api/inventory/move", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

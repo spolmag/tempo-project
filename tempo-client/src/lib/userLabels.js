@@ -221,3 +221,98 @@ export function calcVatBreakdown(preVatAmount, isVat = false, vatRate = 7) {
     totalAmount,
   };
 }
+
+export const SERIAL_TRACKING_MODES = ["NONE", "AT_SALE", "ALWAYS"];
+
+export const SERIAL_TRACKING_LABELS = {
+  th: {
+    NONE: "ไม่ต้องระบุหมายเลขเครื่อง (ระบุเฉพาะจำนวนรับ/จำนวนขาย)",
+    AT_SALE: "รับเข้าเป็นล็อต ระบุหมายเลขเครื่องในการขาย/โอนเป็นอุปกรณ์",
+    ALWAYS: "ต้องระบุหมายเลขเครื่องตั้งแต่ขั้นตอนการรับเข้าคลัง",
+  },
+  en: {
+    NONE: "No serial number (Track by quantity only)",
+    AT_SALE: "Bulk receive / Require Serial at sale or equipment assignment",
+    ALWAYS: "Always require Serial Number (Strict tracking at receive)",
+  },
+};
+
+export const SERIAL_TRACKING_SHORT_LABELS = {
+  th: {
+    NONE: "ไม่มีหมายเลขเครื่อง",
+    AT_SALE: "ระบุหมายเลขเครื่องในการขาย/โอนเป็นอุปกรณ์",
+    ALWAYS: "ต้องระบุหมายเลขเครื่องในทุกขั้นตอน",
+  },
+  en: {
+    NONE: "No S/N",
+    AT_SALE: "S/N at Sale/Asset",
+    ALWAYS: "Strict S/N",
+  },
+};
+
+export function serialTrackingLabel(mode, lang = "th") {
+  return SERIAL_TRACKING_LABELS[lang]?.[mode] ?? mode;
+}
+
+export function serialTrackingShortLabel(mode, lang = "th") {
+  return SERIAL_TRACKING_SHORT_LABELS[lang]?.[mode] ?? mode;
+}
+
+export const STOCK_PURPOSES = ["FOR_SALE", "EQUIPMENT"];
+
+export const STOCK_PURPOSE_LABELS = {
+  th: {
+    FOR_SALE: "สินค้าสำหรับขาย",
+    EQUIPMENT: "อุปกรณ์การเรียน / ทรัพย์สิน",
+  },
+  en: {
+    FOR_SALE: "For sale",
+    EQUIPMENT: "School Equipment / Asset",
+  },
+};
+
+export function stockPurposeLabel(purpose, lang = "th") {
+  return STOCK_PURPOSE_LABELS[lang]?.[purpose] ?? purpose;
+}
+
+export const MOVEMENT_TYPE_LABELS = {
+  th: {
+    RECEIVE: "รับเข้าคลัง",
+    INTERNAL_MOVE: "ย้ายโซน/เปลี่ยนสถานะสินค้า",
+    TRANSFER_OUT: "โอนออกต่างสาขา",
+    TRANSFER_IN: "รับโอนจากสาขาอื่น",
+    SALE: "ขาย",
+    ADJUSTMENT: "ปรับปรุงสต็อก",
+  },
+  en: {
+    RECEIVE: "Stock Receive",
+    INTERNAL_MOVE: "Internal Branch Move",
+    TRANSFER_OUT: "Transfer Out",
+    TRANSFER_IN: "Transfer In",
+    SALE: "Sale",
+    ADJUSTMENT: "Stock Adjustment",
+  },
+};
+
+export function movementTypeLabel(type, lang = "th") {
+  return MOVEMENT_TYPE_LABELS[lang]?.[type] ?? type;
+}
+
+export const SERIAL_ITEM_STATUS_LABELS = {
+  th: {
+    IN_STOCK: "อยู่ในคลัง",
+    IN_TRANSIT: "อยู่ระหว่างการโอนย้าย",
+    SOLD: "ขาย",
+    WRITTEN_OFF: "ตัดจำหน่าย/ชำรุด",
+  },
+  en: {
+    IN_STOCK: "In Stock",
+    IN_TRANSIT: "In Transit",
+    SOLD: "Sold",
+    WRITTEN_OFF: "Written Off",
+  },
+};
+
+export function serialItemStatusLabel(status, lang = "th") {
+  return SERIAL_ITEM_STATUS_LABELS[lang]?.[status] ?? status;
+}
