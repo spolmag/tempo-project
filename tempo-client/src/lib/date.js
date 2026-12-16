@@ -66,3 +66,16 @@ export function formatDate(value, lang = "th") {
   const displayYear = lang === "th" ? parts.year + 543 : parts.year;
   return `${parts.day} ${monthName} ${displayYear}`;
 }
+
+export function formatDateTime(iso, lang = "th") {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleString(lang === "th" ? "th-TH" : "en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}

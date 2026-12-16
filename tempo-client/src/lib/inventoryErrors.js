@@ -24,6 +24,8 @@ const MESSAGES = {
     SERIAL_NOT_IN_SOURCE_ZONE:
       "ไม่พบหมายเลขเครื่อง/สถานะสินค้าที่ระบุในโซนต้นทาง",
     SERIAL_NOT_FOUND: "ไม่พบหมายเลขเครื่องที่ระบุในสต็อกสินค้า",
+    EXCEEDS_UNREGISTERED_QUANTITY:
+      "จำนวนหมายเลขเครื่องที่กรอก เกินจำนวนสินค้าที่ยังไม่ได้ระบุหมายเลขเครื่อง",
     FORBIDDEN: "ท่านไม่มีสิทธิ์ในการทำรายการนี้",
     NETWORK_ERROR: "เกิดปัญหาในการเชื่อมต่อกับเซิร์ฟเวอร์",
     SERVER_ERROR: "เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง",
@@ -56,6 +58,8 @@ const MESSAGES = {
     SERIAL_NOT_IN_SOURCE_ZONE:
       "The specified serial number is not currently in this source zone/purpose",
     SERIAL_NOT_FOUND: "The specified serial number was not found in stock",
+    EXCEEDS_UNREGISTERED_QUANTITY:
+      "The number of serial numbers exceeds the remaining unregistered stock in this zone",
     FORBIDDEN: "You do not have permission to perform this action",
     NETWORK_ERROR: "Cannot reach the server",
     SERVER_ERROR: "Something went wrong, please try again",

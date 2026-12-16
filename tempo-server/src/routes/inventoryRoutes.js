@@ -7,6 +7,7 @@ import {
   listInventoryMovements,
   receiveStock,
   moveStockInBranch,
+  registerSerialNumbers,
 } from "../controllers/inventoryController.js";
 
 const router = Router();
@@ -20,5 +21,6 @@ router.get("/movements", listInventoryMovements);
 
 router.post("/receive", receiveStock);
 router.post("/move", moveStockInBranch);
+router.post("/serials/register", registerSerialNumbers);
 
 export default router;

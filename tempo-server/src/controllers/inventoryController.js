@@ -465,7 +465,7 @@ export async function receiveStock(req, res) {
 
     let quantity = Number(body.quantity);
 
-    if ((product.serialTracking = "ALWAYS")) {
+    if (product.serialTracking === "ALWAYS") {
       if (serialNumbers.length === 0) {
         return res.status(400).json({ code: "SERIAL_NUMBER_REQUIRED" });
       }
@@ -842,6 +842,136 @@ export async function moveStockInBranch(req, res) {
     res.json(result);
   } catch (err) {
     console.error("moveStockInBranch error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// POST /api/inventory/serials/register
+// Register serial numbers for existing bulk (AT_SALE) stock without moving zones
+export async function registerSerialNumbers(req, res) {
+  try {
+    const body = req.body ?? {};
+    const branchId = clean(body.branchId) || clean(req.headers["x-branch-id"]);
+    const zoneId = clean(body.zoneId);
+    const productId = clean(body.productId);
+    const purpose = clean(body.purpose);
+    const note = clean(body.note);
+
+    // 1. Check user permission on this branch
+    const branchCheck = await verifyBranchWriteAccess(req.user, branchId);
+    if (branchCheck.error) {
+      return res
+        .status(branchCheck.error.status)
+        .json({ code: branchCheck.error.code });
+    }
+
+    if (!zoneId || !productId || !STOCK_PURPOSE.includes(purpose)) {
+      return res.status(400).json({ code: "MISSING_FIELDS" });
+    }
+
+    // 2. Validate serial numbers list
+    const { list: serialNumbers, hasDuplicates } = cleanSerialList(
+      body.serialNumbers,
+    );
+    if (serialNumbers.length === 0) {
+      return res.status(400).json({ code: "SERIAL_NUMBERS_REQUIRED" });
+    }
+    if (hasDuplicates) {
+      return res.status(400).json({ code: "DUPLICATE_SERIAL_NUMBERS" });
+    }
+    for (const sn of serialNumbers) {
+      if (!SERIAL_REGEX.test(sn)) {
+        return res
+          .status(400)
+          .json({ code: "INVALID_SERIAL_NUMBER", serialNumber: sn });
+      }
+    }
+
+    // 3. Check stock row and product serial tracking mode
+    const stock = await prisma.inventoryStock.findUnique({
+      where: {
+        branchId_zoneId_productId_purpose: {
+          branchId,
+          zoneId,
+          productId,
+          purpose,
+        },
+      },
+      include: {
+        product: {
+          select: {
+            id: true,
+            serialTracking: true,
+            costPrice: true,
+          },
+        },
+      },
+    });
+
+    if (!stock || stock.quantity <= 0) {
+      return res.status(400).json({ code: "INSUFFICIENT_STOCK" });
+    }
+    if (stock.product.serialTracking === "NONE") {
+      return res.status(400).json({ code: "SERIAL_NOT_ALLOWED_FOR_PRODUCT" });
+    }
+
+    // 4. Count how many unit in this zone/purpose are still unregistered bulk stock
+    const registeredCount = await prisma.inventorySerialItem.count({
+      where: {
+        branchId,
+        zoneId,
+        productId,
+        purpose,
+        status: "IN_STOCK",
+      },
+    });
+
+    const unregisteredQty = stock.quantity - registeredCount;
+    if (serialNumbers.length > unregisteredQty) {
+      return res.status(400).json({
+        code: "EXCEEDS_UNREGISTERED_QUANTITY",
+        unregisteredQty: Math.max(0, unregisteredQty),
+      });
+    }
+
+    // 5. Ensure none of these serial numbers already exist anywhere for this product
+    const existingSerials = await prisma.inventorySerialItem.findMany({
+      where: {
+        productId,
+        serialNumber: { in: serialNumbers },
+      },
+      select: { serialNumber: true },
+    });
+
+    if (existingSerials.length > 0) {
+      return res.status(409).json({
+        code: "SERIAL_NUMBER_ALREADY_EXISTS",
+        serialNumbers: existingSerials.map((s) => s.serialNumber),
+      });
+    }
+
+    // 6. Create the serial records (stock quantity stay unchanged)
+    await prisma.inventorySerialItem.createMany({
+      data: serialNumbers.map((sn) => ({
+        productId,
+        serialNumber: sn,
+        status: "IN_STOCK",
+        purpose,
+        branchId,
+        zoneId,
+        unitCost: stock.product.costPrice,
+        note,
+        createdById: req.user.id,
+        updatedById: req.user.id,
+      })),
+    });
+
+    res.status(201).json({
+      registeredCount: serialNumbers.length,
+      serialNumbers,
+    });
+  } catch (err) {
+    console.error("registerSerialNumbers error:", err);
     res.status(500).json({ code: "SERVER_ERROR" });
   }
 }

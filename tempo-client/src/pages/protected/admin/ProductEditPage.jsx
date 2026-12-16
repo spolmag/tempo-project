@@ -38,6 +38,7 @@ function toFormValues(p) {
     barcode: p.barcode ?? "",
     parentId: p.parentId ?? "",
     category: p.category ?? "TEXTBOOK",
+    serialTracking: p.serialTracking ?? "NONE",
     brand: p.brand ?? "",
     nameTh: p.nameTh ?? "",
     nameEn: p.nameEn ?? "",

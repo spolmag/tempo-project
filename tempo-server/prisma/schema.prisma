@@ -325,7 +325,7 @@ model InventoryMovement {
   toBranchId        String?
   toZoneId          String?
   toPurpose         StockPurpose?
-  unitCost          Decimal   @db.Decimal(10, 2)
+  unitCost          Decimal?   @db.Decimal(10, 2)
   referenceCode     String?
   note              String?
   createdById       String

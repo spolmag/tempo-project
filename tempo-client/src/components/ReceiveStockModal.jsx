@@ -2,10 +2,10 @@ import { useState, useMemo } from "react";
 import {
   STOCK_PURPOSES,
   stockPurposeLabel,
-  serialTrackingShortLabel,
   branchName,
   zoneName,
   productName,
+  productCategoryLabel,
 } from "../lib/userLabels.js";
 import { buildTreeList, isProductGroup, isZoneGroup } from "../lib/tree.js";
 import { receiveStock } from "../services/inventory.js";
@@ -16,14 +16,18 @@ const TEXT = {
     title: "➕ รับสินค้าเข้าคลัง",
     branch: "สาขาที่รับเข้า",
     product: "สินค้า / หนังสือเรียน",
-    selectProduct: "-- เลือกรายการสินค้า --",
+    searchProductPlaceholder:
+      "พิมพ์รหัสสินค้า, บาร์โค้ด, ยี่ห้อ หรือชื่อสินค้า...",
+    noProductMatch: "ไม่พบสินค้าที่ตรงกับคำค้นหา",
+    clearProduct: "เปลี่ยนสินค้า",
     zone: "โซน / ห้องที่จัดเก็บ",
     selectZone: "-- เลือกโซนรับสินค้า --",
     purpose: "วัตถุประสงค์การรับ",
     quantity: "จำนวนรับเข้า",
     serialsRequired: "หมายเลขเครื่อง (บังคับ - 1 หมายเลข / 1 บรรทัด)",
     serialsOptional: "หมายเลขเครื่อง (ไม่บังคับ - เว้นว่างกรณีรับเข้าเป็นล็อต)",
-    serialsPlaceholder: "พิมพ์หรือสแกนหมายเลขเครื่อง ต.ย.:N2145214, N2145215",
+    serialsPlaceholder:
+      "พิมพ์หรือสแกนหมายเลขเครื่อง 1 บรรทัดต่อ 1 เครื่อง\nN2145214\nN2145215",
     serialCountHint: "จำนวนที่นับได้จากหมายเลขเครื่อง:",
     unitCost: "ราคาทุนต่อหน่วย (เว้นว่างกรณีใช้ราคาทุนในระบบ)",
     referenceCode: "เลขที่เอกสารอ้างอิง (PO / Invoice)",
@@ -37,7 +41,10 @@ const TEXT = {
     title: "➕ Receive Stock",
     branch: "Receiving Branch",
     product: "Product / Textbook",
-    selectProduct: "-- Select product item --",
+    searchProductPlaceholder:
+      "Search by code, barcode, brand, or product name...",
+    noProductMatch: "No matching products found",
+    clearProduct: "Change",
     zone: "Storage Zone / Room",
     selectZone: "-- Select leaf zone / shelf --",
     purpose: "Usage Purpose",
@@ -45,8 +52,7 @@ const TEXT = {
     serialsRequired: "Serial Numbers (Required - 1 serial per line)",
     serialsOptional:
       "Serial Numbers (Optional at receive - leave blank for bulk lot)",
-    serialsPlaceholder:
-      "Type or scan S/N, one per line: e.g. N2145214, N2145215",
+    serialsPlaceholder: "Type or scan S/N, one per line:\nN2145214\nN2145215",
     serialCountHint: "Count from S/N list:",
     unitCost: "Unit cost (THB - leave blank to use default product cost)",
     referenceCode: "Reference No. (PO / Invoice)",
@@ -80,6 +86,9 @@ export default function ReceiveStockModal({
   const t = TEXT[lang] ?? TEXT.th;
 
   const [productId, setProductId] = useState("");
+  const [productQuery, setProductQuery] = useState("");
+  const [productMenuOpen, setProductMenuOpen] = useState(false);
+
   const [zoneId, setZoneId] = useState("");
   const [purpose, setPurpose] = useState("FOR_SALE");
   const [quantity, setQuantity] = useState("1");
@@ -90,21 +99,54 @@ export default function ReceiveStockModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const orderedProducts = useMemo(() => buildTreeList(products), [products]);
+  // Only keep leaf products (exclude category folders)
+  const leafProducts = useMemo(
+    () => products.filter((p) => !isProductGroup(p)),
+    [products],
+  );
+
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return leafProducts.slice(0, 30);
+    return leafProducts
+      .filter((p) => {
+        const haystack = [p.code, p.barcode, p.brand, p.nameTh, p.nameEn]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice(0, 30);
+  }, [leafProducts, productQuery]);
+
   const orderedZones = useMemo(() => buildTreeList(zones), [zones]);
 
   const selectedProduct = useMemo(
-    () => products.find((p) => p.id === productId) || null,
-    [products, productId],
+    () => leafProducts.find((p) => p.id === productId) || null,
+    [leafProducts, productId],
   );
 
   const tracking = selectedProduct?.serialTracking ?? "NONE";
-  const parseSerials = useMemo(
+  const parsedSerials = useMemo(
     () => parseSerialInput(serialText),
     [serialText],
   );
 
   if (!open) return null;
+
+  function handleSelectProduct(p) {
+    setProductId(p.id);
+    setProductQuery("");
+    setProductMenuOpen(false);
+    setSerialText("");
+  }
+
+  function handleClearProduct() {
+    setProductId("");
+    setProductQuery("");
+    setSerialText("");
+    setProductMenuOpen(true);
+  }
 
   function handleZoneChange(nextZoneId) {
     setZoneId(nextZoneId);
@@ -129,10 +171,10 @@ export default function ReceiveStockModal({
         purpose,
         quantity:
           tracking === "ALWAYS" ||
-          (tracking === "AT_SALE" && parseSerials.length > 0)
-            ? parseSerials.length
+          (tracking === "AT_SALE" && parsedSerials.length > 0)
+            ? parsedSerials.length
             : Number(quantity),
-        serialNumbers: tracking === "NONE" ? [] : parseSerials,
+        serialNumbers: tracking === "NONE" ? [] : parsedSerials,
         unitCost: unitCost !== "" ? Number(unitCost) : undefined,
         referenceCode: referenceCode.trim() || undefined,
         note: note.trim() || undefined,
@@ -155,7 +197,7 @@ export default function ReceiveStockModal({
             <h2 className="text-lg font-bold text-slate-100">{t.title}</h2>
             {branch && (
               <p className="text-xs text-amber-400 mt-0.5">
-                {t.branch}: {branch.code} - {branchName(branch, lang)}
+                {t.branch}: {branch.code} — {branchName(branch, lang)}
               </p>
             )}
           </div>
@@ -169,36 +211,96 @@ export default function ReceiveStockModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-5" noValidate>
-          {/* Product select */}
-          <label className="block">
+          {/* Searchable Product Picker */}
+          <div className="relative">
             <span className="block text-xs text-slate-400 mb-1.5">
               {t.product} <span className="text-amber-400">*</span>
             </span>
-            <select
-              value={productId}
-              onChange={(e) => {
-                setProductId(e.target.value);
-                setSerialText("");
-              }}
-              className={inputClass}
-            >
-              <option value="">{t.selectProduct}</option>
-              {orderedProducts.map((p) => {
-                const isGroup = isProductGroup(p);
-                return (
-                  <option key={p.id} value={p.id} disabled={isGroup}>
-                    {"\u00A0\u00A0\u00A0".repeat(p.depth)}
-                    {p.depth > 0 ? "↳ " : ""}
-                    {isGroup ? "📁 " : "📦 "}
-                    {p.code} - {productName(p, lang)}
-                    {!isGroup
-                      ? `[${serialTrackingShortLabel(p.serialTracking, lang)}]`
+
+            {selectedProduct ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-400/50 bg-amber-400/10 px-3.5 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-100 truncate">
+                    <span className="font-mono text-xs text-amber-300 mr-2">
+                      {selectedProduct.code}
+                    </span>
+                    {productName(selectedProduct, lang)}
+                  </p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {productCategoryLabel(selectedProduct.category, lang)}
+                    {selectedProduct.brand ? ` • ${selectedProduct.brand}` : ""}
+                    {selectedProduct.barcode
+                      ? ` • ${selectedProduct.barcode}`
                       : ""}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearProduct}
+                  className="px-2.5 py-1 rounded-lg border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 transition shrink-0 cursor-pointer"
+                >
+                  {t.clearProduct}
+                </button>
+              </div>
+            ) : (
+              <>
+                <input
+                  value={productQuery}
+                  onFocus={() => setProductMenuOpen(true)}
+                  onBlur={() =>
+                    setTimeout(() => setProductMenuOpen(false), 150)
+                  }
+                  onChange={(e) => {
+                    setProductQuery(e.target.value);
+                    setProductMenuOpen(true);
+                  }}
+                  placeholder={t.searchProductPlaceholder}
+                  className={inputClass}
+                  autoComplete="off"
+                />
+                {productMenuOpen && (
+                  <div className="absolute z-20 mt-1.5 w-full max-h-60 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950 shadow-2xl divide-y divide-slate-800/70">
+                    {filteredProducts.length === 0 ? (
+                      <p className="px-4 py-3 text-xs text-slate-500">
+                        {t.noProductMatch}
+                      </p>
+                    ) : (
+                      filteredProducts.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSelectProduct(p);
+                          }}
+                          className="w-full text-left px-4 py-2.5 hover:bg-slate-800/80 transition cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-medium text-slate-100 truncate">
+                              <span className="font-mono text-xs text-amber-400 mr-2">
+                                {p.code}
+                              </span>
+                              {productName(p, lang)}
+                            </p>
+                            {p.brand && (
+                              <span className="text-[11px] text-slate-400 shrink-0">
+                                {p.brand}
+                              </span>
+                            )}
+                          </div>
+                          {p.barcode && (
+                            <p className="font-mono text-[11px] text-slate-500 mt-0.5">
+                              {p.barcode}
+                            </p>
+                          )}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
 
           {/* Zone & Purpose */}
           <div className="grid sm:grid-cols-2 gap-4">
@@ -219,7 +321,7 @@ export default function ReceiveStockModal({
                       {"\u00A0\u00A0\u00A0".repeat(z.depth)}
                       {z.depth > 0 ? "↳ " : ""}
                       {isGroup ? "📁 " : "🚪 "}
-                      {z.code} - {zoneName(z, lang)}
+                      {z.code} — {zoneName(z, lang)}
                     </option>
                   );
                 })}
@@ -228,8 +330,7 @@ export default function ReceiveStockModal({
 
             <label className="block">
               <span className="block text-xs text-slate-400 mb-1.5">
-                {t.purpose}
-                <span className="text-amber-400">*</span>
+                {t.purpose} <span className="text-amber-400">*</span>
               </span>
               <select
                 value={purpose}
@@ -245,7 +346,7 @@ export default function ReceiveStockModal({
             </label>
           </div>
 
-          {/* Quantity (Hidden when ALWAYS, or disabled when AT_SALE has serials typed) */}
+          {/* Quantity (Hidden when ALWAYS, or auto-locked to S/N count when AT_SALE has serials typed) */}
           {tracking !== "ALWAYS" && (
             <label className="block">
               <span className="block text-xs text-slate-400 mb-1.5">
@@ -255,10 +356,10 @@ export default function ReceiveStockModal({
                 type="number"
                 min="1"
                 step="1"
-                disabled={tracking === "AT_SALE" && parseSerials.length > 0}
+                disabled={tracking === "AT_SALE" && parsedSerials.length > 0}
                 value={
-                  tracking === "AT_SALE" && parseSerials.length > 0
-                    ? parseSerials.length
+                  tracking === "AT_SALE" && parsedSerials.length > 0
+                    ? parsedSerials.length
                     : quantity
                 }
                 onChange={(e) => setQuantity(e.target.value)}
@@ -267,13 +368,13 @@ export default function ReceiveStockModal({
             </label>
           )}
 
-          {/* Serial Number Textarea (Show for ALWAYS and AT_SALE) */}
+          {/* Serial Number Textarea (Shown for ALWAYS and AT_SALE) */}
           {selectedProduct && tracking !== "NONE" && (
             <label className="block">
               <span className="block text-xs text-slate-400 mb-1.5">
                 {tracking === "ALWAYS" ? t.serialsRequired : t.serialsOptional}
                 {tracking === "ALWAYS" && (
-                  <span className="text-amber-400">*</span>
+                  <span className="text-amber-400"> *</span>
                 )}
               </span>
               <textarea
@@ -284,7 +385,7 @@ export default function ReceiveStockModal({
                 className={`${inputClass} font-mono text-xs`}
               />
               <span className="block text-xs text-amber-400/90 mt-1">
-                {t.serialCountHint} <strong>{parseSerials.length}</strong>
+                {t.serialCountHint} <strong>{parsedSerials.length}</strong>
               </span>
             </label>
           )}

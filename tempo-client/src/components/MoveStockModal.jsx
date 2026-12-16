@@ -13,7 +13,7 @@ import { inventoryErrorMessage } from "../lib/inventoryErrors.js";
 const TEXT = {
   th: {
     title: "🔄 ย้ายโซน / เปลี่ยนสถานะสินค้าในสาขา",
-    fromInfo: "ต้นทาง",
+    fromInfo: "โซนต้นทาง",
     available: "จำนวนพร้อมย้าย",
     toZone: "โซนปลายทาง",
     selectZone: "-- เลือกโซน / ห้องปลายทาง --",
@@ -31,7 +31,7 @@ const TEXT = {
   },
   en: {
     title: "🔄 Move Stock / Change Purpose (Same Branch)",
-    fromInfo: "Source",
+    fromInfo: "Source zone",
     available: "Available",
     toZone: "Destination Zone / Room",
     selectZone: "-- Select destination zone --",
@@ -202,7 +202,7 @@ function MoveStockModalInner({ stock, lang, zones, onClose, onSuccess }) {
         {/* Source Summary Banner */}
         <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="text-slate-500">: {t.fromInfo}</span>
+            <span className="text-slate-500">{t.fromInfo}: </span>
             <span className="font-semibold text-slate-200">
               {stock.zone.code} - {zoneName(stock.zone, lang)}
             </span>

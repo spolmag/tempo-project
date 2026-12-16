@@ -72,3 +72,10 @@ export function moveStockInBranch(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export function registerSerialNumbers(payload) {
+  return apiFetch("/api/inventory/serials/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

@@ -45,6 +45,13 @@ const CARDS = [
     roles: ["TEACHER"],
     ready: false,
   },
+  {
+    key: "inventory",
+    icon: "📦",
+    to: "/inventory",
+    roles: ["ADMIN", "MANAGER", "STAFF"],
+    ready: true,
+  },
 ];
 
 const TEXT = {
@@ -79,6 +86,10 @@ const TEXT = {
         title: "คลาสเรียน",
         desc: "ตารางคลาส-รายชื่อนักเรียน",
       },
+      inventory: {
+        title: "คลังสินค้า & ทรัพย์สิน",
+        desc: "ตรวจเช็กสต็อกทุกสาขา รับสินค้าเข้าคลัง-ย้ายโซน/เปลี่ยนสถานะสินค้าภายในสาขา",
+      },
     },
   },
   en: {
@@ -111,6 +122,10 @@ const TEXT = {
       classes: {
         title: "My class",
         desc: "See your teaching schedule and the students in your classes.",
+      },
+      inventory: {
+        title: "Inventory & Assets",
+        desc: "View stock across branches, receive stock, and move items within your branch.",
       },
     },
   },

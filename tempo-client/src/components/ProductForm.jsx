@@ -2,6 +2,8 @@ import { useState, useMemo } from "react";
 import {
   PRODUCT_CATEGORIES,
   productCategoryLabel,
+  SERIAL_TRACKING_MODES,
+  serialTrackingLabel,
   productName,
   formatDecimalBaht,
   calcVatBreakdown,
@@ -13,6 +15,7 @@ const EMPTY = {
   barcode: "",
   parentId: "",
   category: "",
+  serialTracking: "NONE",
   brand: "",
   nameTh: "",
   nameEn: "",
@@ -48,6 +51,9 @@ const TEXT = {
     barcodeHint: "ไม่จำเป็นต้องระบุ (ต.ย. ISBN หรือ EAN-13 สำหรับเครื่องสแกน)",
     category: "หมวดสินค้า",
     selectCategoryPlaceholder: "- เลือกหมวดสินค้า -",
+    serialTracking: "การบันทึกหมายเลขเครื่อง (Serial Number)",
+    serialTrackingHint:
+      "กำหนดวิธีตรวจรับและตัดสต็อกสินค้าชิ้นนี้ในระบบคลังสินค้า",
     brand: "ยี่ห้อ / สำนักพิมพ์",
     brandHint: "ระบุยี่ห้อสินค้า หรือสำนักพิมพ์",
     parentIdGroup:
@@ -105,6 +111,9 @@ const TEXT = {
     barcodeHint: "Optional (e.g. ISBN or EAN-13 for barcode scanner)",
     category: "Product category",
     selectCategoryPlaceholder: "- Select product category -",
+    serialTracking: "Serial Number Tracking",
+    serialTrackingHint:
+      "Controls how serial numbers are recorded when receiving, moving, or selling",
     brand: "Brand / Publisher",
     brandHint: "Brand or publisher of this product",
     parentIdGroup: "Parent category (leave blank for top-level main category)",
@@ -292,13 +301,21 @@ export default function ProductForm({
           next.unitTh = "เล่ม";
           next.unitEn = "book";
           next.isVat = false;
-        } else if (value === "INSTRUMENT" || value === "ACCESSORY") {
+          next.serialTracking = "NONE";
+        } else if (value === "INSTRUMENT") {
           next.unitTh = "ชิ้น";
           next.unitEn = "pcs";
           next.isVat = true;
+          next.serialTracking = "AT_SALE";
+        } else if (value === "ACCESSORY") {
+          next.unitTh = "ชิ้น";
+          next.unitEn = "pcs";
+          next.isVat = true;
+          next.serialTracking = "NONE";
         } else {
           next.unitTh = "ชิ้น";
           next.unitEn = "pcs";
+          next.serialTracking = "NONE";
         }
       }
 
@@ -332,6 +349,7 @@ export default function ProductForm({
       barcode: isGroup ? null : values.barcode.trim() || null,
       parentId: values.parentId || null,
       category: values.category,
+      serialTracking: isGroup ? "NONE" : values.serialTracking || "NONE",
       brand: isGroup ? null : values.brand.trim() || null,
       nameTh: values.nameTh,
       nameEn: values.nameEn,
@@ -460,6 +478,27 @@ export default function ProductForm({
                   className={inputClass}
                 />
               </Field>
+
+              <div className="sm:col-span-2">
+                <Field
+                  label={t.serialTracking}
+                  required
+                  hint={t.serialTrackingHint}
+                >
+                  <select
+                    name="serialTracking"
+                    value={values.serialTracking}
+                    onChange={setField}
+                    className={inputClass}
+                  >
+                    {SERIAL_TRACKING_MODES.map((m) => (
+                      <option key={m} value={m}>
+                        {serialTrackingLabel(m, lang)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
             </>
           )}
 

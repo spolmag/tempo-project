@@ -33,6 +33,7 @@ import CourseEditPage from "./pages/protected/admin/CourseEditPage.jsx";
 import ProductListPage from "./pages/protected/admin/ProductListPage.jsx";
 import ProductCreatePage from "./pages/protected/admin/ProductCreatePage.jsx";
 import ProductEditPage from "./pages/protected/admin/ProductEditPage.jsx";
+import InventoryPage from "./pages/protected/InventoryPage.jsx";
 
 // Temporary pages until the real ones are built
 function PlaceholderPage({ title, text }) {
@@ -201,6 +202,26 @@ export default function App() {
                   forced={!!user?.mustChangePassword}
                   onCancel={() => navigate("/")}
                   onLogout={handleLogout}
+                />
+              }
+            />
+          </Route>
+          {/* Inventory (Admin, Manager, Staff) */}
+          <Route
+            element={
+              <ProtectedRoute
+                user={user}
+                roles={["ADMIN", "MANAGER", "STAFF"]}
+              />
+            }
+          >
+            <Route
+              path="/inventory"
+              element={
+                <InventoryPage
+                  lang={lang}
+                  user={user}
+                  currentBranch={currentBranch}
                 />
               }
             />
