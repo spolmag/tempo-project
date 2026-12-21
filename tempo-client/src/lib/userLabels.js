@@ -316,3 +316,32 @@ export const SERIAL_ITEM_STATUS_LABELS = {
 export function serialItemStatusLabel(status, lang = "th") {
   return SERIAL_ITEM_STATUS_LABELS[lang]?.[status] ?? status;
 }
+
+export const TRANSFER_STATUSES = [
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "COMPLETED",
+  "REJECTED",
+  "CANCELLED",
+];
+
+export const TRANSFER_STATUS_LABELS = {
+  th: {
+    PENDING_APPROVAL: "รอนุมัติ",
+    APPROVED: "อนุมัติ / อยู่ระหว่างการจัดส่ง",
+    COMPLETED: "โอนย้ายสินค้าเรียบร้อย",
+    REJECTED: "ไม่อนุมัติ",
+    CANCELLED: "ยกเลิก",
+  },
+  en: {
+    PENDING_APPROVAL: "Pending Approval",
+    APPROVED: "Approved / In Transit",
+    COMPLETED: "Completed",
+    REJECTED: "Rejected",
+    CANCELLED: "Cancelled",
+  },
+};
+
+export function transferStatusLabel(status, lang = "th") {
+  return TRANSFER_STATUS_LABELS[lang]?.[status] ?? status;
+}

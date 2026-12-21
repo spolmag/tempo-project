@@ -6,12 +6,19 @@ import {
   fetchInventoryMovements,
   fetchSerialItems,
   registerSerialNumbers,
+  fetchTransferRequests,
+  approveTransferRequest,
+  completeTransferRequest,
+  rejectTransferRequest,
+  cancelTransferRequest,
 } from "../../services/inventory.js";
 import {
   PRODUCT_CATEGORIES,
   productCategoryLabel,
   STOCK_PURPOSES,
   stockPurposeLabel,
+  TRANSFER_STATUSES,
+  transferStatusLabel,
   serialTrackingShortLabel,
   movementTypeLabel,
   serialItemStatusLabel,
@@ -26,24 +33,32 @@ import { inventoryErrorMessage } from "../../lib/inventoryErrors.js";
 import { formatDateTime } from "../../lib/date.js";
 import ReceiveStockModal from "../../components/ReceiveStockModal.jsx";
 import MoveStockModal from "../../components/MoveStockModal.jsx";
+import RequestTransferModal from "../../components/RequestTransferModal.jsx";
+import ApproveTransferModal from "../../components/ApproveTransferModal.jsx";
 
 const TEXT = {
   th: {
     back: "⬅️ กลับไปหน้าจัดการงานสาขา",
     title: "คลังสินค้า & ทรัพย์สินสาขา",
     subtitle:
-      "ตรวจสอบสต๊อกสินค้าทุกสาขา, รับสินค้าเข้าคลัง-โอนย้าย/เปลี่ยนสถานะสินค้าในสาขา",
+      "ตรวจสอบสต็อกสินค้าทุกสาขา รับสินค้าเข้าคลัง ย้ายโซน และขอโอนย้ายสินค้าข้ามสาขา",
     receiveBtn: "➕ รับสินค้าเข้าคลัง",
-    readOnlyBadge: "ดูสต็อกต่างสาขา (ไม่สามารถแก้ไขข้อมูลสต็อกต่างสาขาได้)",
+    readOnlyBadge: "ดูสต็อกต่างสาขา (ไม่สามารถแก้ไขสต็อกสาขานี้ได้)",
     tabStocks: "📦 สินค้าในสต็อก",
+    tabTransfers: "🚚 โอนย้ายต่างสาขา",
     tabMovements: "📜 ประวัติการเคลื่อนไหว",
     allBranches: "ทุกสาขา",
     allZones: "ทุกโซน / ห้อง",
     allCategories: "ทุกหมวดสินค้า",
     allPurposes: "ทุกวัตถุประสงค์",
-    searchPlaceholder: "ค้นหาจากรหัสสินค้า, บาร์โค้ด, ยี่ห้อ, ชื่อสินค้า...",
-    loading: "โหลดข้อมูลคลังสินค้า...",
+    allTransferStatuses: "ทุกสถานะคำขอ",
+    allDirections: "ทุกทิศทาง (ขาเข้า + ขาออก)",
+    dirIncoming: "📥 ขาเข้า (ขอรับสินค้า)",
+    dirOutgoing: "📤 ขาออก (ส่งสินค้า)",
+    searchPlaceholder: "ค้นหาจากรหัสสินค้า บาร์โค้ด ยี่ห้อ หรือชื่อสินค้า...",
+    loading: "กำลังโหลดข้อมูลคลังสินค้า...",
     emptyStocks: "ไม่พบรายการสินค้าตามเงื่อนไขที่ระบุ",
+    emptyTransfers: "ยังไม่มีรายการขอโอนย้ายต่างสาขา",
     emptyMovements: "ยังไม่มีประวัติความเคลื่อนไหวในสาขานี้",
     colBranchZone: "สาขา / โซนจัดเก็บ",
     colProduct: "สินค้า / รหัส",
@@ -54,46 +69,80 @@ const TEXT = {
     reservedLabel: "จอง",
     viewSerials: "S/N",
     moveBtn: "🔄 ย้าย",
+    requestTransferBtn: "🚚 ขอโอน",
+    colRequestNo: "เลขที่คำขอ / วันที่",
+    colApprovals: "การอนุมัติ (2 สาขา)",
+    colTransferStatus: "สถานะ",
+    targetMgrLabel: "ผจก.ปลายทาง",
+    sourceMgrLabel: "ผจก.ต้นทาง",
+    approveTargetBtn: "✅ อนุมัติ (ปลายทาง)",
+    approveSourceBtn: "✅ อนุมัติ (ต้นทาง)",
+    completeTransferBtn: "📦 ยืนยันรับของ",
+    rejectBtn: "ปฏิเสธ",
+    cancelRequestBtn: "ยกเลิก",
     colTime: "วัน / เวลา",
     colType: "ประเภทรายการ",
     colFromTo: "ต้นทาง ➔ ปลายทาง",
     colRefNote: "เอกสารอ้างอิง / หมายเหตุ",
-    serialModalTitle: "หมายเลขเครื่อง",
-    serialModalLoading: "โหลดหมายเลขเครื่อง...",
+    serialModalTitle: "หมายเลขเครื่อง (Serial Numbers)",
+    serialModalLoading: "กำลังโหลดหมายเลขเครื่อง...",
     serialModalEmpty: "ไม่มีหมายเลขเครื่องบันทึกในโซนนี้",
-    close: "ปิด",
-    unregisteredHint: "สินค้าที่ยังไม่ได้บันทึกหมายเลขเครื่อง",
-    addSerialsLabel: "➕ บันทึกหมายเลขเครื่อง (1 หมายเลขต่อ 1 บรรทัด)",
-    addSerialsPlaceholder: "พิมพ์หรือสแกนหมายเลขเครื่อง",
+    unregisteredHint: "สินค้าที่ยังไม่ได้ลงทะเบียน S/N:",
+    addSerialsLabel: "➕ เพิ่มหมายเลขเครื่อง (1 หมายเลขต่อ 1 บรรทัด)",
+    addSerialsPlaceholder:
+      "พิมพ์หรือสแกนหมายเลขเครื่อง เช่น\nF310-001\nF310-002",
     saveSerials: "บันทึกหมายเลขเครื่อง",
     savingSerials: "กำลังบันทึก...",
+    rejectModalTitle: "ปฏิเสธคำขอโอนย้ายสินค้า",
+    rejectReasonLabel: "เหตุผลที่ไม่อนุมัติ (ไม่บังคับ)",
+    rejectReasonPlaceholder: "ต.ย. สินค้าติดจองลูกค้าหน้าร้าน",
+    confirmRejectBtn: "ยืนยันไม่อนุมัติ",
+    cancelLabel: "ยกเลิก",
+    close: "ปิด",
   },
   en: {
     back: "⬅️ Back to dashboard",
     title: "Inventory & Branch Assets",
     subtitle:
-      "View stock across branches, receive new stock, and move items within your branch",
+      "View stock across branches, receive stock, move items, and manage inter-branch transfers",
     receiveBtn: "➕ Receive Stock",
     readOnlyBadge: "Cross-branch view only (read-only)",
     tabStocks: "📦 Stock On Hand",
+    tabTransfers: "🚚 Branch Transfers",
     tabMovements: "📜 Movement History",
     allBranches: "All branches",
     allZones: "All zones / rooms",
     allCategories: "All categories",
     allPurposes: "All purposes",
+    allTransferStatuses: "All statuses",
+    allDirections: "All directions (In + Out)",
+    dirIncoming: "📥 Incoming (Requesting)",
+    dirOutgoing: "📤 Outgoing (Sending)",
     searchPlaceholder: "Search code, barcode, brand, or product name...",
     loading: "Loading inventory...",
     emptyStocks: "No stock found matching your filters",
+    emptyTransfers: "No inter-branch transfer requests found",
     emptyMovements: "No inventory movements recorded yet",
     colBranchZone: "Branch / Zone",
     colProduct: "Product / Code",
     colPurpose: "Purpose",
-    colQty: "On hand (Available)",
+    colQty: "On Hand (Available)",
     colPrice: "Price (Excl. VAT)",
     colActions: "Actions",
     reservedLabel: "Reserved",
     viewSerials: "S/N",
     moveBtn: "🔄 Move",
+    requestTransferBtn: "🚚 Request",
+    colRequestNo: "Request No. / Date",
+    colApprovals: "Dual Approval",
+    colTransferStatus: "Status",
+    targetMgrLabel: "Target Mgr",
+    sourceMgrLabel: "Source Mgr",
+    approveTargetBtn: "✅ Approve (Target)",
+    approveSourceBtn: "✅ Approve (Source)",
+    completeTransferBtn: "📦 Confirm Receipt",
+    rejectBtn: "Reject",
+    cancelRequestBtn: "Cancel",
     colTime: "Date / Time",
     colType: "Type",
     colFromTo: "From ➔ To",
@@ -101,12 +150,18 @@ const TEXT = {
     serialModalTitle: "Registered Serial Numbers",
     serialModalLoading: "Loading serial numbers...",
     serialModalEmpty: "No registered serial numbers in this zone",
-    close: "Close",
-    unregisteredHint: "๊Unregistered bulk unit",
+    unregisteredHint: "Unregistered bulk units:",
     addSerialsLabel: "➕ Register Serial Numbers (1 per line)",
-    addSerialsPlaceholder: "Type or scan S/N",
+    addSerialsPlaceholder:
+      "Type or scan S/N, one per line:\nF310-001\nF310-002",
     saveSerials: "Save Serial Numbers",
     savingSerials: "Saving...",
+    rejectModalTitle: "Reject Transfer Request",
+    rejectReasonLabel: "Rejection Reason (Optional)",
+    rejectReasonPlaceholder: "e.g. Reserved for walk-in customer",
+    confirmRejectBtn: "Confirm Reject",
+    cancelLabel: "Cancel",
+    close: "Close",
   },
 };
 
@@ -131,19 +186,30 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     purpose: "",
     search: "",
   });
+  const [transferFilters, setTransferFilters] = useState({
+    status: "",
+    direction: "",
+  });
 
   const [stocks, setStocks] = useState([]);
+  const [transfers, setTransfers] = useState([]);
   const [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [busyTransferId, setBusyTransferId] = useState(null);
 
-  // Modals
+  // Phase 1 Modals
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState(null);
   const [serialTarget, setSerialTarget] = useState(null);
 
-  // Debounce search text info filters.search
+  // Phase 2 Modals
+  const [transferStockTarget, setTransferStockTarget] = useState(null);
+  const [approveTarget, setApproveTarget] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
+
+  // Debounce search text into filters.search
   useEffect(() => {
     const q = search.trim();
     if (q === filters.search) return;
@@ -154,7 +220,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     return () => clearTimeout(timer);
   }, [search, filters.search]);
 
-  // Load branches, zones (for selectedBranchId)
+  // Load branches, zones (for selectedBranchId), and active products
   useEffect(() => {
     let cancelled = false;
     fetchInventoryOptions(selectedBranchId)
@@ -172,7 +238,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     };
   }, [selectedBranchId, lang]);
 
-  // Load stocks or Movements depending on active tab
+  // Load Stocks, Transfers, or Movements depending on active tab
   useEffect(() => {
     let cancelled = false;
 
@@ -185,16 +251,24 @@ export default function InventoryPage({ lang, user, currentBranch }) {
             purpose: filters.purpose,
             search: filters.search,
           })
-        : fetchInventoryMovements({
-            branchId: selectedBranchId,
-            limit: 80,
-          });
+        : tab === "transfers"
+          ? fetchTransferRequests({
+              branchId: selectedBranchId,
+              status: transferFilters.status,
+              direction: transferFilters.direction,
+            })
+          : fetchInventoryMovements({
+              branchId: selectedBranchId,
+              limit: 80,
+            });
 
     request
       .then((data) => {
         if (cancelled) return;
         if (tab === "stocks") {
           setStocks(data.stocks ?? []);
+        } else if (tab === "transfers") {
+          setTransfers(data.transfers ?? []);
         } else {
           setMovements(data.movements ?? []);
         }
@@ -210,7 +284,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     return () => {
       cancelled = true;
     };
-  }, [tab, selectedBranchId, filters, reloadKey, lang]);
+  }, [tab, selectedBranchId, filters, transferFilters, reloadKey, lang]);
 
   const orderedZones = useMemo(() => buildTreeList(zones), [zones]);
 
@@ -219,7 +293,6 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     [branches, selectedBranchId, currentBranch],
   );
 
-  // User can write to the selected branch if ADMIN, or if it matches their active branch
   const canWriteSelectedBranch = Boolean(
     selectedBranchId &&
     (user?.role === "ADMIN" || selectedBranchId === currentBranch?.id),
@@ -236,6 +309,11 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     setFilters((f) => ({ ...f, ...patch }));
   }
 
+  function updateTransferFilters(patch) {
+    setLoading(true);
+    setTransferFilters((f) => ({ ...f, ...patch }));
+  }
+
   function handleTabChange(nextTab) {
     if (nextTab === tab) return;
     setLoading(true);
@@ -245,6 +323,19 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   function triggerReload() {
     setLoading(true);
     setReloadKey((k) => k + 1);
+  }
+
+  async function runTransferAction(transferId, actionFn) {
+    setBusyTransferId(transferId);
+    setError("");
+    try {
+      await actionFn();
+      triggerReload();
+    } catch (err) {
+      setError(inventoryErrorMessage(err, lang));
+    } finally {
+      setBusyTransferId(null);
+    }
   }
 
   return (
@@ -297,6 +388,17 @@ export default function InventoryPage({ lang, user, currentBranch }) {
           </button>
           <button
             type="button"
+            onClick={() => handleTabChange("transfers")}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              tab === "transfers"
+                ? "bg-amber-400 text-slate-950"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            {t.tabTransfers}
+          </button>
+          <button
+            type="button"
             onClick={() => handleTabChange("movements")}
             className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
               tab === "movements"
@@ -322,7 +424,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         </select>
       </div>
 
-      {/* Stock Tab filters */}
+      {/* Stock Tab Filters */}
       {tab === "stocks" && (
         <div className="flex flex-wrap gap-3 mb-6">
           <div className="relative flex-1 min-w-60">
@@ -390,6 +492,38 @@ export default function InventoryPage({ lang, user, currentBranch }) {
               </option>
             ))}
           </select>
+        </div>
+      )}
+
+      {/* Transfers Tab Filters */}
+      {tab === "transfers" && (
+        <div className="flex flex-wrap gap-3 mb-6">
+          <select
+            value={transferFilters.status}
+            onChange={(e) => updateTransferFilters({ status: e.target.value })}
+            className={selectClass}
+          >
+            <option value="">{t.allTransferStatuses}</option>
+            {TRANSFER_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {transferStatusLabel(st, lang)}
+              </option>
+            ))}
+          </select>
+
+          {selectedBranchId && (
+            <select
+              value={transferFilters.direction}
+              onChange={(e) =>
+                updateTransferFilters({ direction: e.target.value })
+              }
+              className={selectClass}
+            >
+              <option value="">{t.allDirections}</option>
+              <option value="INCOMING">{t.dirIncoming}</option>
+              <option value="OUTGOING">{t.dirOutgoing}</option>
+            </select>
+          )}
         </div>
       )}
 
@@ -511,7 +645,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                       </td>
 
                       <td className="px-5 py-4 whitespace-nowrap text-slate-300">
-                        {priceStr ? `${priceStr}` : "-"}
+                        {priceStr ? `${priceStr} ฿` : "-"}
                       </td>
 
                       <td className="px-5 py-4">
@@ -532,6 +666,250 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                               className="px-3 py-1.5 rounded-lg text-xs text-amber-300 border border-amber-500/40 hover:bg-amber-500/10 transition cursor-pointer"
                             >
                               {t.moveBtn}
+                            </button>
+                          )}
+                          {currentBranch &&
+                            s.branchId !== currentBranch.id &&
+                            s.availableQty > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setTransferStockTarget(s)}
+                                className="px-3 py-1.5 rounded-lg text-xs text-sky-300 border border-sky-500/40 hover:bg-sky-500/10 transition cursor-pointer"
+                              >
+                                {t.requestTransferBtn}
+                              </button>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        ) : tab === "transfers" ? (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[11px] tracking-wider text-slate-500 uppercase border-b border-slate-800">
+                <th className="px-5 py-3 font-semibold">{t.colRequestNo}</th>
+                <th className="px-5 py-3 font-semibold">{t.colProduct}</th>
+                <th className="px-5 py-3 font-semibold">{t.colFromTo}</th>
+                <th className="px-5 py-3 font-semibold">{t.colApprovals}</th>
+                <th className="px-5 py-3 font-semibold">
+                  {t.colTransferStatus}
+                </th>
+                <th className="px-5 py-3 font-semibold text-right">
+                  {t.colActions}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-5 py-10 text-center text-slate-500"
+                  >
+                    {t.loading}
+                  </td>
+                </tr>
+              ) : transfers.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-5 py-10 text-center text-slate-500"
+                  >
+                    {t.emptyTransfers}
+                  </td>
+                </tr>
+              ) : (
+                transfers.map((tr) => {
+                  const busy = busyTransferId === tr.id;
+                  const isAdmin = user?.role === "ADMIN";
+                  const isManager = user?.role === "MANAGER";
+
+                  const canApproveTarget =
+                    tr.status === "PENDING_APPROVAL" &&
+                    !tr.targetApprovedById &&
+                    (isAdmin ||
+                      (isManager && tr.targetBranchId === currentBranch?.id));
+
+                  const canApproveSource =
+                    tr.status === "PENDING_APPROVAL" &&
+                    !tr.sourceApprovedById &&
+                    (isAdmin ||
+                      (isManager && tr.sourceBranchId === currentBranch?.id));
+
+                  const canComplete =
+                    tr.status === "APPROVED" &&
+                    (isAdmin || tr.targetBranchId === currentBranch?.id);
+
+                  const canReject =
+                    ["PENDING_APPROVAL", "APPROVED"].includes(tr.status) &&
+                    (isAdmin ||
+                      (isManager &&
+                        (tr.sourceBranchId === currentBranch?.id ||
+                          tr.targetBranchId === currentBranch?.id)));
+
+                  const canCancel =
+                    ["PENDING_APPROVAL", "APPROVED"].includes(tr.status) &&
+                    (tr.requestedById === user?.id ||
+                      isAdmin ||
+                      (isManager && tr.targetBranchId === currentBranch?.id));
+
+                  return (
+                    <tr
+                      key={tr.id}
+                      className="border-b border-slate-800/60 last:border-0"
+                    >
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <p className="font-mono text-xs font-bold text-amber-400">
+                          {tr.requestNo}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {formatDateTime(tr.createdAt, lang)}
+                        </p>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <p className="font-semibold text-slate-100">
+                          <span className="font-mono text-xs text-amber-300 mr-1.5">
+                            {tr.product.code}
+                          </span>
+                          {productName(tr.product, lang)}{" "}
+                          <span className="text-emerald-300 font-bold">
+                            ×{tr.quantity}
+                          </span>
+                        </p>
+                        {tr.serialNumbers?.length > 0 && (
+                          <p className="font-mono text-[11px] text-slate-400 mt-0.5">
+                            S/N: {tr.serialNumbers.join(", ")}
+                          </p>
+                        )}
+                        {tr.reason && (
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {tr.reason}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-4 text-xs text-slate-300">
+                        <p>
+                          {tr.sourceBranch.code}
+                          {tr.sourceZone ? `/${tr.sourceZone.code}` : ""}
+                          <span className="mx-1.5 text-amber-400">➔</span>
+                          {tr.targetBranch.code}/{tr.targetZone.code}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {stockPurposeLabel(tr.sourcePurpose, lang)} ➔{" "}
+                          {stockPurposeLabel(tr.targetPurpose, lang)}
+                        </p>
+                      </td>
+
+                      <td className="px-5 py-4 text-xs whitespace-nowrap space-y-1">
+                        <p>
+                          {tr.targetApprovedById ? "✅" : "⏳"}{" "}
+                          <span className="text-slate-300">
+                            {t.targetMgrLabel}
+                          </span>
+                        </p>
+                        <p>
+                          {tr.sourceApprovedById ? "✅" : "⏳"}{" "}
+                          <span className="text-slate-300">
+                            {t.sourceMgrLabel}
+                          </span>
+                        </p>
+                      </td>
+
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full ${
+                            tr.status === "COMPLETED"
+                              ? "bg-emerald-500/10 text-emerald-300"
+                              : tr.status === "APPROVED"
+                                ? "bg-sky-500/10 text-sky-300"
+                                : tr.status === "PENDING_APPROVAL"
+                                  ? "bg-amber-400/10 text-amber-300"
+                                  : "bg-red-500/10 text-red-300"
+                          }`}
+                        >
+                          {transferStatusLabel(tr.status, lang)}
+                        </span>
+                        {tr.rejectReason && (
+                          <p className="text-[11px] text-red-300/80 mt-1">
+                            {tr.rejectReason}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end flex-wrap gap-2 whitespace-nowrap">
+                          {canApproveTarget && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                runTransferAction(tr.id, () =>
+                                  approveTransferRequest(tr.id, {
+                                    side: "TARGET",
+                                  }),
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-lg text-xs text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/10 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {t.approveTargetBtn}
+                            </button>
+                          )}
+
+                          {canApproveSource && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setApproveTarget(tr)}
+                              className="px-3 py-1.5 rounded-lg text-xs text-amber-300 border border-amber-500/40 hover:bg-amber-500/10 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {t.approveSourceBtn}
+                            </button>
+                          )}
+
+                          {canComplete && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                runTransferAction(tr.id, () =>
+                                  completeTransferRequest(tr.id),
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-400 text-slate-950 hover:bg-emerald-300 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {t.completeTransferBtn}
+                            </button>
+                          )}
+
+                          {canReject && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setRejectTarget(tr)}
+                              className="px-3 py-1.5 rounded-lg text-xs text-red-300 border border-red-500/30 hover:bg-red-500/10 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {t.rejectBtn}
+                            </button>
+                          )}
+
+                          {canCancel && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                runTransferAction(tr.id, () =>
+                                  cancelTransferRequest(tr.id),
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-lg text-xs text-slate-400 border border-slate-700 hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {t.cancelRequestBtn}
                             </button>
                           )}
                         </div>
@@ -615,7 +993,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                       <span className="mx-1.5 text-amber-400">➔</span>
                       {m.toZone ? (
                         <span>
-                          {m.toBranch?.code}/{m.toZone?.code} (
+                          {m.toBranch?.code}/{m.toZone.code} (
                           {stockPurposeLabel(m.toPurpose, lang)})
                         </span>
                       ) : (
@@ -667,7 +1045,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         }}
       />
 
-      {/* Modal 3: Quick Serial Number Viewer */}
+      {/* Modal 3: Quick Serial Number Viewer & In-Place Registration */}
       {serialTarget && (
         <SerialListModal
           key={serialTarget.id}
@@ -679,6 +1057,47 @@ export default function InventoryPage({ lang, user, currentBranch }) {
             serialTarget.branchId === currentBranch?.id
           }
           onClose={() => setSerialTarget(null)}
+        />
+      )}
+
+      {/* Modal 4: Request Inter-Branch Transfer */}
+      <RequestTransferModal
+        stock={transferStockTarget}
+        targetBranch={currentBranch}
+        lang={lang}
+        onClose={() => setTransferStockTarget(null)}
+        onSuccess={() => {
+          setTransferStockTarget(null);
+          handleTabChange("transfers");
+          triggerReload();
+        }}
+      />
+
+      {/* Modal 5: Source Manager Approval */}
+      <ApproveTransferModal
+        transfer={approveTarget}
+        lang={lang}
+        onClose={() => setApproveTarget(null)}
+        onSuccess={() => {
+          setApproveTarget(null);
+          triggerReload();
+        }}
+      />
+
+      {/* Modal 6: Reject Transfer with Reason */}
+      {rejectTarget && (
+        <RejectTransferModal
+          key={rejectTarget.id}
+          transfer={rejectTarget}
+          t={t}
+          busy={busyTransferId === rejectTarget.id}
+          onClose={() => setRejectTarget(null)}
+          onConfirm={(reason) =>
+            runTransferAction(rejectTarget.id, async () => {
+              await rejectTransferRequest(rejectTarget.id, reason);
+              setRejectTarget(null);
+            })
+          }
         />
       )}
     </div>
@@ -783,7 +1202,7 @@ function SerialListModal({ stock, lang, t, canWrite, onClose }) {
           </div>
         )}
 
-        {/* Quick Register Form (only shown when unregistered bulk units exist & user can write) */}
+        {/* Quick Register Form (for unregistered bulk units) */}
         {!loading && canWrite && unregisteredQty > 0 && (
           <form
             onSubmit={handleRegister}
@@ -857,6 +1276,59 @@ function SerialListModal({ stock, lang, t, canWrite, onClose }) {
             {t.close}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function RejectTransferModal({ transfer, t, busy, onClose, onConfirm }) {
+  const [reason, setReason] = useState("");
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    onConfirm(reason.trim());
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+        <h3 className="text-base font-bold text-slate-100">
+          {t.rejectModalTitle}
+        </h3>
+        <p className="text-xs font-mono text-amber-400 mt-1">
+          {transfer.requestNo}
+        </p>
+
+        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
+          <label className="block">
+            <span className="block text-xs text-slate-400 mb-1.5">
+              {t.rejectReasonLabel}
+            </span>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={t.rejectReasonPlaceholder}
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+            />
+          </label>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 transition cursor-pointer"
+            >
+              {t.cancelLabel}
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="px-4 py-2 rounded-xl bg-red-500 text-white text-xs font-semibold hover:bg-red-400 disabled:opacity-50 transition cursor-pointer"
+            >
+              {t.confirmRejectBtn}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

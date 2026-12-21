@@ -9,6 +9,14 @@ import {
   moveStockInBranch,
   registerSerialNumbers,
 } from "../controllers/inventoryController.js";
+import {
+  listTransferRequests,
+  createTransferRequest,
+  approveTransferRequest,
+  completeTransferRequest,
+  rejectTransferRequest,
+  cancelTransferRequest,
+} from "../controllers/transferController.js";
 
 const router = Router();
 
@@ -22,5 +30,13 @@ router.get("/movements", listInventoryMovements);
 router.post("/receive", receiveStock);
 router.post("/move", moveStockInBranch);
 router.post("/serials/register", registerSerialNumbers);
+
+// Inter-Branch Stock transfers
+router.get("/transfers", listTransferRequests);
+router.post("/transfers", createTransferRequest);
+router.post("/transfers/:id/approve", approveTransferRequest);
+router.post("/transfers/:id/complete", completeTransferRequest);
+router.post("/transfers/:id/reject", rejectTransferRequest);
+router.post("/transfers/:id/cancel", cancelTransferRequest);
 
 export default router;

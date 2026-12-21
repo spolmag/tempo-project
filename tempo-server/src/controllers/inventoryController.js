@@ -1,4 +1,9 @@
 import prisma from "../lib/prisma.js";
+import {
+  createReceiveLot,
+  transferLotsFifo,
+  assignSerialsToOldestLots,
+} from "../lib/fifoLots.js";
 
 const STOCK_PURPOSE = ["FOR_SALE", "EQUIPMENT"];
 const SERIAL_REGEX = /^[A-Za-z0-9._/-]{2,60}$/;
@@ -233,18 +238,48 @@ export async function listInventoryStocks(req, res) {
             isVat: true,
           },
         },
+        lots: {
+          where: { quantity: { gt: 0 } },
+          orderBy: [{ receivedAt: "asc" }, { createdAt: "asc" }],
+          select: {
+            id: true,
+            lotCode: true,
+            unitCost: true,
+            initialQty: true,
+            quantity: true,
+            receivedAt: true,
+          },
+        },
       },
     });
 
-    const stocks = rawStocks.map((s) => ({
-      ...s,
-      availableQty: Math.max(0, s.quantity - s.reservedQty),
-      product: {
-        ...s.product,
-        costPrice: serializeDecimal(s.product.costPrice),
-        sellingPrice: serializeDecimal(s.product.sellingPrice),
-      },
-    }));
+    const stocks = rawStocks.map((s) => {
+      const lots = (s.lots ?? []).map((l) => ({
+        ...l,
+        unitCost: Number(l.unitCost),
+      }));
+      const totalCost =
+        Math.round(
+          lots.reduce((sum, l) => sum + l.quantity * l.unitCost, 0) * 100,
+        ) / 100;
+      const avgUnitCost =
+        s.quantity > 0
+          ? Math.round((totalCost / s.quantity) * 100) / 100
+          : null;
+
+      return {
+        ...s,
+        availableQty: Math.max(0, s.quantity - s.reservedQty),
+        lots,
+        totalCost,
+        avgUnitCost,
+        product: {
+          ...s.product,
+          costPrice: serializeDecimal(s.product.costPrice),
+          sellingPrice: serializeDecimal(s.product.sellingPrice),
+        },
+      };
+    });
 
     res.json({ stocks });
   } catch (err) {
@@ -282,6 +317,7 @@ export async function listSerialItems(req, res) {
         purpose: true,
         branchId: true,
         zoneId: true,
+        lotId: true,
         unitCost: true,
         note: true,
         createdAt: true,
@@ -467,7 +503,7 @@ export async function receiveStock(req, res) {
 
     if (product.serialTracking === "ALWAYS") {
       if (serialNumbers.length === 0) {
-        return res.status(400).json({ code: "SERIAL_NUMBER_REQUIRED" });
+        return res.status(400).json({ code: "SERIAL_NUMBERS_REQUIRED" });
       }
       quantity = serialNumbers.length;
     } else if (product.serialTracking === "NONE") {
@@ -519,7 +555,9 @@ export async function receiveStock(req, res) {
       }
     }
 
-    // 6. Execute Receive inside a transaction
+    // 6. Execute Receive inside a transaction (creates a new FIFO InventoryLot)
+    const resolvedCost = unitCost ?? 0;
+
     const result = await prisma.$transaction(async (tx) => {
       const stock = await tx.inventoryStock.upsert({
         where: {
@@ -542,6 +580,17 @@ export async function receiveStock(req, res) {
         },
       });
 
+      const lot = await createReceiveLot(tx, {
+        stockId: stock.id,
+        branchId,
+        zoneId,
+        productId,
+        purpose,
+        lotCode: referenceCode,
+        unitCost: resolvedCost,
+        quantity,
+      });
+
       if (serialNumbers.length > 0) {
         await tx.inventorySerialItem.createMany({
           data: serialNumbers.map((sn) => ({
@@ -551,7 +600,8 @@ export async function receiveStock(req, res) {
             purpose,
             branchId,
             zoneId,
-            unitCost,
+            lotId: lot.id,
+            unitCost: resolvedCost,
             note,
             createdById: req.user.id,
             updatedById: req.user.id,
@@ -568,14 +618,14 @@ export async function receiveStock(req, res) {
           toBranchId: branchId,
           toZoneId: zoneId,
           toPurpose: purpose,
-          unitCost,
+          unitCost: resolvedCost,
           referenceCode,
           note,
           createdById: req.user.id,
         },
       });
 
-      return { stock, movement };
+      return { stock, lot, movement };
     });
 
     res.status(201).json(result);
@@ -587,7 +637,6 @@ export async function receiveStock(req, res) {
 
 // POST /api/inventory/move
 // Move stock within the SAME branch (zone A -> zone B and/or FOR_SALE <-> EQUIPMENT)
-// No manager approval need
 export async function moveStockInBranch(req, res) {
   try {
     const body = req.body ?? {};
@@ -685,8 +734,6 @@ export async function moveStockInBranch(req, res) {
     let quantity = Number(body.quantity);
 
     // 4. Validate serial rules:
-    // - ALWAYS: must provide serialNumbers
-    // - AT_SALE: If moving to EQUIPMENT, require serialNumbers so classroom asset have serials
     if (
       tracking === "ALWAYS" ||
       (tracking === "AT_SALE" && toPurpose === "EQUIPMENT")
@@ -732,7 +779,6 @@ export async function moveStockInBranch(req, res) {
       for (const sn of serialNumbers) {
         const item = foundMap.get(sn);
         if (item) {
-          // Must currently be IN_STOCK at the source zone & purpose
           if (
             item.status !== "IN_STOCK" ||
             item.branchId !== branchId ||
@@ -746,7 +792,6 @@ export async function moveStockInBranch(req, res) {
           }
           existingSerialsToMove.push(sn);
         } else {
-          //  Not registerd yet: allowed ONLY for AT_SALE items received in bulk
           if (tracking !== "AT_SALE") {
             return res.status(400).json({
               code: "SERIAL_NOT_FOUND",
@@ -819,6 +864,17 @@ export async function moveStockInBranch(req, res) {
         });
       }
 
+      const { weightedUnitCost } = await transferLotsFifo(tx, {
+        sourceStockId: sourceStock.id,
+        targetStockId: updatedTarget.id,
+        targetBranchId: branchId,
+        targetZoneId: toZoneId,
+        productId,
+        targetPurpose: toPurpose,
+        quantity,
+        serialNumbers,
+      });
+
       const movement = await tx.inventoryMovement.create({
         data: {
           type: "INTERNAL_MOVE",
@@ -831,6 +887,7 @@ export async function moveStockInBranch(req, res) {
           toBranchId: branchId,
           toZoneId,
           toPurpose,
+          unitCost: weightedUnitCost,
           note,
           createdById: req.user.id,
         },
@@ -950,20 +1007,29 @@ export async function registerSerialNumbers(req, res) {
       });
     }
 
-    // 6. Create the serial records (stock quantity stay unchanged)
-    await prisma.inventorySerialItem.createMany({
-      data: serialNumbers.map((sn) => ({
-        productId,
-        serialNumber: sn,
-        status: "IN_STOCK",
-        purpose,
-        branchId,
-        zoneId,
-        unitCost: stock.product.costPrice,
-        note,
-        createdById: req.user.id,
-        updatedById: req.user.id,
-      })),
+    // 6. Create the serial records and link each to the oldest available lot
+    await prisma.$transaction(async (tx) => {
+      const assignments = await assignSerialsToOldestLots(
+        tx,
+        stock.id,
+        serialNumbers,
+      );
+
+      await tx.inventorySerialItem.createMany({
+        data: assignments.map((a) => ({
+          productId,
+          serialNumber: a.serialNumber,
+          status: "IN_STOCK",
+          purpose,
+          branchId,
+          zoneId,
+          lotId: a.lotId,
+          unitCost: a.unitCost ?? stock.product.costPrice,
+          note,
+          createdById: req.user.id,
+          updatedById: req.user.id,
+        })),
+      });
     });
 
     res.status(201).json({

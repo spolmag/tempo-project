@@ -52,7 +52,6 @@ model User {
   updatedAt           DateTime    @updatedAt
   createdById         String
   updatedById         String
-
   branchAccess        UserBranch[]
 
   @@map("users")
@@ -74,10 +73,10 @@ model Branch {
   updatedAt           DateTime    @updatedAt
   createdById         String
   updatedById         String
-
   userAccess          UserBranch[]
   zones               Zone[]
   stocks              InventoryStock[]
+  inventoryLots       InventoryLot[]
   serialItems         InventorySerialItem[]
   movementsFrom       InventoryMovement[]   @relation("MovementFromBranch")
   movementsTo         InventoryMovement[]   @relation("MovementToBranch")
@@ -92,7 +91,6 @@ model UserBranch {
   branchId            String
   createdAt           DateTime    @default(now())
   createdById         String
-
   user                User        @relation(fields: [userId], references: [id])
   branch              Branch      @relation(fields: [branchId], references: [id])
 
@@ -117,11 +115,11 @@ model Zone {
   updatedAt           DateTime  @updatedAt
   createdById         String
   updatedById         String
-
   branch              Branch  @relation(fields: [branchId], references: [id])
   parent              Zone?   @relation("ZoneHierarchy", fields: [parentId], references: [id])
   subZones            Zone[]  @relation("ZoneHierarchy")
   stocks              InventoryStock[]
+  inventoryLots       InventoryLot[]
   serialItems         InventorySerialItem[]
   movementsFrom       InventoryMovement[] @relation("MovementFromZone")
   movementsTo         InventoryMovement[] @relation("MovementToZone")
@@ -175,7 +173,6 @@ model Course {
   updatedAt           DateTime  @updatedAt
   createdById         String
   updatedById         String
-
   parent              Course?   @relation("CourseHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
   subCourses          Course[]  @relation("CourseHierarchy")
 
@@ -222,10 +219,10 @@ model Product {
   updatedAt           DateTime  @updatedAt
   createdById         String
   updatedById         String
-
   parent              Product?  @relation("ProductHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
   subProducts         Product[] @relation("ProductHierarchy")
   stocks              InventoryStock[]
+  inventoryLots       InventoryLot[]
   serialItems         InventorySerialItem[]
   movements           InventoryMovement[]
   transferRequests    StockTransferRequest[]
@@ -275,15 +272,40 @@ model InventoryStock {
   reservedQty       Int   @default(0)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
-
   branch            Branch    @relation(fields: [branchId], references: [id])
   zone              Zone      @relation(fields: [zoneId], references: [id])
   product           Product   @relation(fields: [productId], references: [id])
+  lots              InventoryLot[]
 
   @@unique([branchId, zoneId, productId, purpose])
   @@index([branchId, productId])
   @@index([zoneId])
   @@map("inventory_stocks")
+}
+
+model InventoryLot {
+  id                String    @id @default(cuid())
+  stockId           String
+  branchId          String
+  zoneId            String
+  productId         String
+  purpose           StockPurpose  @default(FOR_SALE)
+  lotCode           String?   // PO/Invoice/Reference code
+  unitCost          Decimal     @db.Decimal(10, 2)
+  initialQty        Int
+  quantity          Int       @default(0)
+  receivedAt        DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  stock             InventoryStock  @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  branch            Branch    @relation(fields: [branchId], references: [id])
+  zone              Zone      @relation(fields: [zoneId], references: [id])
+  product           Product   @relation(fields: [productId], references: [id])
+  serialItems       InventorySerialItem[]
+
+  @@index([stockId, receivedAt])
+  @@index([branchId, zoneId, productId, purpose])
+  @@map("inventory_lots")
 }
 
 model InventorySerialItem {
@@ -294,6 +316,7 @@ model InventorySerialItem {
   purpose           StockPurpose      @default(FOR_SALE)
   branchId          String?
   zoneId            String?
+  lotId             String?
   unitCost          Decimal?  @db.Decimal(10,2)
   soldAt            DateTime?
   warrantyExpAt     DateTime?
@@ -302,14 +325,15 @@ model InventorySerialItem {
   updatedById       String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
-
   product           Product   @relation(fields: [productId], references: [id])
   branch            Branch?   @relation(fields: [branchId], references: [id])
   zone              Zone?     @relation(fields: [zoneId], references: [id])
+  lot               InventoryLot? @relation(fields: [lotId], references: [id], onDelete: SetNull)
 
   @@unique([productId, serialNumber])
   @@index([serialNumber])
   @@index([branchId, productId, status])
+  @@index([lotId])
   @@map("inventory_serial_items")
 }
 
@@ -330,7 +354,6 @@ model InventoryMovement {
   note              String?
   createdById       String
   createdAt         DateTime  @default(now())
-
   product           Product   @relation(fields: [productId], references: [id])
   fromBranch        Branch?   @relation("MovementFromBranch", fields: [fromBranchId], references: [id])
   fromZone          Zone?     @relation("MovementFromZone", fields: [fromZoneId], references: [id])
@@ -367,7 +390,6 @@ model StockTransferRequest {
   completedAt       DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
-
   product           Product   @relation(fields: [productId], references: [id])
   sourceBranch      Branch    @relation("TransferSourceBranch", fields: [sourceBranchId], references: [id])
   sourceZone        Zone?     @relation("TransferSourceZone", fields: [sourceZoneId], references: [id])

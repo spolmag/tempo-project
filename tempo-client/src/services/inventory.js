@@ -79,3 +79,52 @@ export function registerSerialNumbers(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export function fetchTransferRequests({
+  branchId = "",
+  status = "",
+  direction = "",
+} = {}) {
+  const params = new URLSearchParams();
+  if (branchId) params.set("branchId", branchId);
+  if (status) params.set("status", status);
+  if (direction) params.set("direction", direction);
+
+  const qs = params.toString();
+  return apiFetch(`/api/inventory/transfers${qs ? `?${qs}` : ""}`);
+}
+
+export function createTransferRequest(payload) {
+  return apiFetch("/api/inventory/transfers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function approveTransferRequest(id, payload = {}) {
+  return apiFetch(`/api/inventory/transfers/${id}/approve`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function completeTransferRequest(id) {
+  return apiFetch(`/api/inventory/transfers/${id}/complete`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function rejectTransferRequest(id, rejectReason = "") {
+  return apiFetch(`/api/inventory/transfers/${id}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ rejectReason }),
+  });
+}
+
+export function cancelTransferRequest(id) {
+  return apiFetch(`/api/inventory/transfers/${id}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}

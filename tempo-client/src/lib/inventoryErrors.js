@@ -29,6 +29,17 @@ const MESSAGES = {
     FORBIDDEN: "ท่านไม่มีสิทธิ์ในการทำรายการนี้",
     NETWORK_ERROR: "เกิดปัญหาในการเชื่อมต่อกับเซิร์ฟเวอร์",
     SERVER_ERROR: "เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง",
+    SAME_BRANCH_TRANSFER:
+      "ไม่สามารถขอโอนย้ายข้ามสาขาภายในสาขาเดียวกันได้ (กรุณาใช้ปุ่มย้ายในสาขาแทน)",
+    TRANSFER_NOT_FOUND: "ไม่พบคำขอโอนย้ายสินค้านี้ในระบบ",
+    INVALID_TRANSFER_STATUS:
+      "สถานะของคำขอโอนย้ายไม่อยู่ในเงื่อนไขที่ทำรายการนี้ได้",
+    MANAGER_APPROVAL_REQUIRED:
+      "รายการนี้ต้องได้รับการอนุมัติจากผู้จัดการสาขา หรือผู้ดูแลระบบเท่านั้น",
+    ALREADY_APPROVED_BY_SIDE: "สาขาฝั่งนี้ได้กดอนุมัติคำขอนี้ไปแล้ว",
+    SOURCE_ZONE_REQUIRED: "กรุณาระบุโซนต้นทางที่จะตัดสต็อกสินค้าออก",
+    SERIAL_COUNT_MISMATCH:
+      "จำนวนหมายเลขเครื่อง (S/N) ที่ระบุไม่ตรงกับจำนวนสินค้าที่ขอโอน",
   },
   en: {
     MISSING_BRANCH: "Please select a branch",
@@ -63,6 +74,18 @@ const MESSAGES = {
     FORBIDDEN: "You do not have permission to perform this action",
     NETWORK_ERROR: "Cannot reach the server",
     SERVER_ERROR: "Something went wrong, please try again",
+    SAME_BRANCH_TRANSFER:
+      "Source and target branch cannot be the same (use same-branch Move instead)",
+    TRANSFER_NOT_FOUND: "Transfer request was not found",
+    INVALID_TRANSFER_STATUS:
+      "This action is not allowed for the current transfer status",
+    MANAGER_APPROVAL_REQUIRED:
+      "Only a Branch Manager or Admin can perform this approval",
+    ALREADY_APPROVED_BY_SIDE:
+      "This branch side has already approved the request",
+    SOURCE_ZONE_REQUIRED: "Please select the source zone to deduct stock from",
+    SERIAL_COUNT_MISMATCH:
+      "The number of serial numbers does not match the requested quantity",
   },
 };
 
