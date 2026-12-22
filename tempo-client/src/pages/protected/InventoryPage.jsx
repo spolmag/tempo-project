@@ -56,6 +56,9 @@ const TEXT = {
     dirIncoming: "📥 ขาเข้า (ขอรับสินค้า)",
     dirOutgoing: "📤 ขาออก (ส่งสินค้า)",
     searchPlaceholder: "ค้นหาจากรหัสสินค้า บาร์โค้ด ยี่ห้อ หรือชื่อสินค้า...",
+    summaryTotalCost: "มูลค่าต้นทุนรวม",
+    summaryTotalUnits: "จำนวนสินค้ารวม",
+    summaryRows: "รายการสต๊อก",
     loading: "กำลังโหลดข้อมูลคลังสินค้า...",
     emptyStocks: "ไม่พบรายการสินค้าตามเงื่อนไขที่ระบุ",
     emptyTransfers: "ยังไม่มีรายการขอโอนย้ายต่างสาขา",
@@ -64,9 +67,19 @@ const TEXT = {
     colProduct: "สินค้า / รหัส",
     colPurpose: "วัตถุประสงค์",
     colQty: "คงเหลือ (พร้อมใช้)",
-    colPrice: "ราคาขาย (ก่อน VAT)",
+    colTotalCost: "ต้นทุนรวม",
     colActions: "จัดการ",
     reservedLabel: "จอง",
+    avgCostShort: "ราคาต้นทุนเฉลี่ย",
+    lotCountLabel: "ล็อต",
+    lotModalTitle: "รายละเอียดต้นทุนแยกตามล็อต",
+    lotColCode: "เลขที่อ้างอิง / PO",
+    lotColDate: "วันที่รับเข้า",
+    lotColQty: "คงเหลือ",
+    lotColUnitCost: "ราคาทุน/หน่วย",
+    lotColSubtotal: "ต้นทุนรวม",
+    lotNoCode: "ไม่ระบุเลขที่เอกสาร",
+    lotEmpty: "ไม่พบข้อมูลล็อตสินค้า",
     viewSerials: "S/N",
     moveBtn: "🔄 ย้าย",
     requestTransferBtn: "🚚 ขอโอน",
@@ -89,8 +102,7 @@ const TEXT = {
     serialModalEmpty: "ไม่มีหมายเลขเครื่องบันทึกในโซนนี้",
     unregisteredHint: "สินค้าที่ยังไม่ได้ลงทะเบียน S/N:",
     addSerialsLabel: "➕ เพิ่มหมายเลขเครื่อง (1 หมายเลขต่อ 1 บรรทัด)",
-    addSerialsPlaceholder:
-      "พิมพ์หรือสแกนหมายเลขเครื่อง เช่น\nF310-001\nF310-002",
+    addSerialsPlaceholder: "พิมพ์หรือสแกนหมายเลขเครื่อง",
     saveSerials: "บันทึกหมายเลขเครื่อง",
     savingSerials: "กำลังบันทึก...",
     rejectModalTitle: "ปฏิเสธคำขอโอนย้ายสินค้า",
@@ -119,6 +131,9 @@ const TEXT = {
     dirIncoming: "📥 Incoming (Requesting)",
     dirOutgoing: "📤 Outgoing (Sending)",
     searchPlaceholder: "Search code, barcode, brand, or product name...",
+    summaryTotalCost: "Total Cost Value",
+    summaryTotalUnits: "Total Units",
+    summaryRows: "Stock Rows",
     loading: "Loading inventory...",
     emptyStocks: "No stock found matching your filters",
     emptyTransfers: "No inter-branch transfer requests found",
@@ -127,9 +142,19 @@ const TEXT = {
     colProduct: "Product / Code",
     colPurpose: "Purpose",
     colQty: "On Hand (Available)",
-    colPrice: "Price (Excl. VAT)",
+    colTotalCost: "Total Cost",
     colActions: "Actions",
     reservedLabel: "Reserved",
+    avgCostShort: "Avg",
+    lotCountLabel: "lot(s)",
+    lotModalTitle: "FIFO Batch Lot Cost Breakdown",
+    lotColCode: "Lot / PO Ref",
+    lotColDate: "Received At",
+    lotColQty: "Remaining",
+    lotColUnitCost: "Unit Cost",
+    lotColSubtotal: "Subtotal",
+    lotNoCode: "No ref code",
+    lotEmpty: "No active batch lot found",
     viewSerials: "S/N",
     moveBtn: "🔄 Move",
     requestTransferBtn: "🚚 Request",
@@ -203,6 +228,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState(null);
   const [serialTarget, setSerialTarget] = useState(null);
+  const [lotTarget, setLotTarget] = useState(null);
 
   // Phase 2 Modals
   const [transferStockTarget, setTransferStockTarget] = useState(null);
@@ -287,6 +313,26 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   }, [tab, selectedBranchId, filters, transferFilters, reloadKey, lang]);
 
   const orderedZones = useMemo(() => buildTreeList(zones), [zones]);
+
+  // Dynamic FIFO valuation summary across all rows currently matching the filters
+  const stockSummary = useMemo(() => {
+    let totalCost = 0;
+    let totalUnits = 0;
+
+    for (const s of stocks) {
+      totalUnits += Number(s.quantity) || 0;
+      const rowCost = Number(s.totalCost);
+      if (Number.isFinite(rowCost)) {
+        totalCost += rowCost;
+      }
+    }
+
+    return {
+      rowCount: stocks.length,
+      totalUnits,
+      totalCost: Math.round(totalCost * 100) / 100,
+    };
+  }, [stocks]);
 
   const selectedBranch = useMemo(
     () => branches.find((b) => b.id === selectedBranchId) || currentBranch,
@@ -426,7 +472,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
 
       {/* Stock Tab Filters */}
       {tab === "stocks" && (
-        <div className="flex flex-wrap gap-3 mb-6">
+        <div className="flex flex-wrap gap-3 mb-5">
           <div className="relative flex-1 min-w-60">
             <input
               value={search}
@@ -495,6 +541,42 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         </div>
       )}
 
+      {/* Dynamic Total Cost Summary (updates with table filters) */}
+      {tab === "stocks" && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 px-5 py-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-amber-300/80">
+              {t.summaryTotalCost}
+            </p>
+            <p className="text-xl font-bold text-amber-400 mt-1">
+              {loading
+                ? "..."
+                : `${formatDecimalBaht(stockSummary.totalCost) ?? "0"} ฿`}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 px-5 py-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-slate-400">
+              {t.summaryTotalUnits}
+            </p>
+            <p className="text-xl font-bold text-slate-100 mt-1">
+              {loading
+                ? "..."
+                : stockSummary.totalUnits.toLocaleString("en-US")}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 px-5 py-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-slate-400">
+              {t.summaryRows}
+            </p>
+            <p className="text-xl font-bold text-slate-100 mt-1">
+              {loading ? "..." : stockSummary.rowCount.toLocaleString("en-US")}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Transfers Tab Filters */}
       {tab === "transfers" && (
         <div className="flex flex-wrap gap-3 mb-6">
@@ -543,7 +625,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                 <th className="px-5 py-3 font-semibold">{t.colProduct}</th>
                 <th className="px-5 py-3 font-semibold">{t.colPurpose}</th>
                 <th className="px-5 py-3 font-semibold">{t.colQty}</th>
-                <th className="px-5 py-3 font-semibold">{t.colPrice}</th>
+                <th className="px-5 py-3 font-semibold">{t.colTotalCost}</th>
                 <th className="px-5 py-3 font-semibold text-right">
                   {t.colActions}
                 </th>
@@ -572,7 +654,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                 stocks.map((s) => {
                   const canMoveRow =
                     user?.role === "ADMIN" || s.branchId === currentBranch?.id;
-                  const priceStr = formatDecimalBaht(s.product.sellingPrice);
+                  const lotCount = s.lots?.length ?? 0;
 
                   return (
                     <tr
@@ -644,8 +726,32 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                         )}
                       </td>
 
-                      <td className="px-5 py-4 whitespace-nowrap text-slate-300">
-                        {priceStr ? `${priceStr} ฿` : "-"}
+                      {/* Exact FIFO Total Cost + Clickable Lot Breakdown */}
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        {lotCount > 0 ? (
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <p className="font-semibold text-amber-300">
+                                {formatDecimalBaht(s.totalCost)} ฿
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setLotTarget(s)}
+                                className="rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 transition cursor-pointer"
+                              >
+                                {lotCount} {t.lotCountLabel}
+                              </button>
+                            </div>
+                            {s.avgUnitCost !== null && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                {t.avgCostShort}:{" "}
+                                {formatDecimalBaht(s.avgUnitCost)} ฿
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-600">-</span>
+                        )}
                       </td>
 
                       <td className="px-5 py-4">
@@ -1060,7 +1166,17 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         />
       )}
 
-      {/* Modal 4: Request Inter-Branch Transfer */}
+      {/* Modal 4. FIFO Lot Cost Breakdown */}
+      {lotTarget && (
+        <LotListModal
+          stock={lotTarget}
+          lang={lang}
+          t={t}
+          onClose={() => setLotTarget(null)}
+        />
+      )}
+
+      {/* Modal 5: Request Inter-Branch Transfer */}
       <RequestTransferModal
         stock={transferStockTarget}
         targetBranch={currentBranch}
@@ -1073,7 +1189,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         }}
       />
 
-      {/* Modal 5: Source Manager Approval */}
+      {/* Modal 6: Source Manager Approval */}
       <ApproveTransferModal
         transfer={approveTarget}
         lang={lang}
@@ -1084,7 +1200,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         }}
       />
 
-      {/* Modal 6: Reject Transfer with Reason */}
+      {/* Modal 7: Reject Transfer with Reason */}
       {rejectTarget && (
         <RejectTransferModal
           key={rejectTarget.id}
@@ -1100,6 +1216,127 @@ export default function InventoryPage({ lang, user, currentBranch }) {
           }
         />
       )}
+    </div>
+  );
+}
+
+function LotListModal({ stock, lang, t, onClose }) {
+  const lots = stock.lots ?? [];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+      <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h3 className="text-base font-bold text-slate-100">
+              📦 {t.lotModalTitle}
+            </h3>
+            <p className="text-xs text-amber-400 mt-0.5">
+              {stock.product.code} — {productName(stock.product, lang)} (
+              {stock.branch.code}/{stock.zone.code})
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-200 px-2 py-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950">
+          {lots.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">
+              {t.lotEmpty}
+            </p>
+          ) : (
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-800">
+                  <th className="px-4 py-2.5 font-semibold">{t.lotColCode}</th>
+                  <th className="px-4 py-2.5 font-semibold">{t.lotColDate}</th>
+                  <th className="px-4 py-2.5 font-semibold text-right">
+                    {t.lotColQty}
+                  </th>
+                  <th className="px-4 py-2.5 font-semibold text-right">
+                    {t.lotColUnitCost}
+                  </th>
+                  <th className="px-4 py-2.5 font-semibold text-right">
+                    {t.lotColSubtotal}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {lots.map((l) => {
+                  const subtotal =
+                    Math.round(l.quantity * l.unitCost * 100) / 100;
+                  return (
+                    <tr
+                      key={l.id}
+                      className="border-b border-slate-800/60 last:border-0"
+                    >
+                      <td className="px-4 py-2.5 font-mono text-slate-200">
+                        {l.lotCode || (
+                          <span className="text-slate-500 font-sans">
+                            {t.lotNoCode}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap">
+                        {formatDateTime(l.receivedAt, lang)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-slate-100">
+                        {l.quantity}{" "}
+                        <span className="text-slate-500 font-normal">
+                          / {l.initialQty}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-slate-300">
+                        {formatDecimalBaht(l.unitCost)} ฿
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-amber-300">
+                        {formatDecimalBaht(subtotal)} ฿
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-slate-800 bg-slate-900/60">
+                  <td
+                    colSpan={2}
+                    className="px-4 py-2.5 font-semibold text-slate-300"
+                  >
+                    {t.colTotalCost}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-bold text-slate-100">
+                    {stock.quantity}
+                  </td>
+                  <td className="px-4 py-2.5 text-right text-slate-400">
+                    {stock.avgUnitCost !== null
+                      ? `${formatDecimalBaht(stock.avgUnitCost)} ฿`
+                      : "-"}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-bold text-amber-400">
+                    {formatDecimalBaht(stock.totalCost)} ฿
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+        </div>
+
+        <div className="flex justify-end mt-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-200 hover:bg-slate-800 transition cursor-pointer"
+          >
+            {t.close}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1188,7 +1425,6 @@ function SerialListModal({ stock, lang, t, canWrite, onClose }) {
           </button>
         </div>
 
-        {/* Registered vs Unregistered Summary */}
         {!loading && (
           <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2 text-xs">
             <span className="text-slate-400">
@@ -1202,7 +1438,6 @@ function SerialListModal({ stock, lang, t, canWrite, onClose }) {
           </div>
         )}
 
-        {/* Quick Register Form (for unregistered bulk units) */}
         {!loading && canWrite && unregisteredQty > 0 && (
           <form
             onSubmit={handleRegister}

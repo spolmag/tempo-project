@@ -327,7 +327,7 @@ export const TRANSFER_STATUSES = [
 
 export const TRANSFER_STATUS_LABELS = {
   th: {
-    PENDING_APPROVAL: "รอนุมัติ",
+    PENDING_APPROVAL: "รออนุมัติ",
     APPROVED: "อนุมัติ / อยู่ระหว่างการจัดส่ง",
     COMPLETED: "โอนย้ายสินค้าเรียบร้อย",
     REJECTED: "ไม่อนุมัติ",
