@@ -6,6 +6,7 @@ import {
   fetchInventoryMovements,
   fetchSerialItems,
   registerSerialNumbers,
+  fetchTransferSummary,
   fetchTransferRequests,
   approveTransferRequest,
   completeTransferRequest,
@@ -55,7 +56,13 @@ const TEXT = {
     allDirections: "โอนเข้า-โอนออก",
     dirIncoming: "📥 โอนเข้า",
     dirOutgoing: "📤 โอนออก",
+    badgeIncoming: "📥 โอนเข้า",
+    badgeOutgoing: "📤 โอนออก",
     searchPlaceholder: "ค้นหาจากรหัสสินค้า บาร์โค้ด ยี่ห้อ หรือชื่อสินค้า...",
+    transferSearchPlaceholder:
+      "ค้นหาจากเลขที่คำขอโอน, รหัสสินค้า, บาร์โค้ด, ยี้ห้อ, ชื่อสินค้า...",
+    movementSearchPlaceholder:
+      "ค้นหาจากเลขที่เอกสาร, รหัสสินค้า, บาร์โค้ด, ยี้ห้อ, ชื่อสินค้า...",
     summaryTotalCost: "มูลค่าต้นทุนรวม",
     summaryTotalUnits: "จำนวนสินค้ารวม",
     summaryRows: "รายการสต๊อก",
@@ -130,7 +137,13 @@ const TEXT = {
     allDirections: "All directions (In + Out)",
     dirIncoming: "📥 Incoming (Requesting)",
     dirOutgoing: "📤 Outgoing (Sending)",
+    badgeIncoming: "📥 Incoming",
+    badgeOutgoing: "📤 Outgoing",
     searchPlaceholder: "Search code, barcode, brand, or product name...",
+    transferSearchPlaceholder:
+      "Search request no, code, barcode, brand, or product name...",
+    movementSearchPlaceholder:
+      "Search ref code, code, barcode, brand, or product name...",
     summaryTotalCost: "Total Cost Value",
     summaryTotalUnits: "Total Units",
     summaryRows: "Stock Rows",
@@ -204,6 +217,8 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [selectedBranchId, setSelectedBranchId] = useState(
     currentBranch?.id ?? "",
   );
+
+  // Stock tab search & filters
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState({
     zoneId: "",
@@ -211,14 +226,25 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     purpose: "",
     search: "",
   });
+
+  // Transfer tab search & filters
+  const [transferSearch, setTransferSearch] = useState("");
   const [transferFilters, setTransferFilters] = useState({
     status: "",
     direction: "",
+    search: "",
+  });
+
+  // Movements tab search
+  const [movementSearch, setMovementSearch] = useState("");
+  const [movementFilters, setMovementFilters] = useState({
+    search: "",
   });
 
   const [stocks, setStocks] = useState([]);
   const [transfers, setTransfers] = useState([]);
   const [movements, setMovements] = useState([]);
+  const [activeTransferCount, setActiveTransferCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -235,7 +261,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [approveTarget, setApproveTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
 
-  // Debounce search text into filters.search
+  // Debounce stock search
   useEffect(() => {
     const q = search.trim();
     if (q === filters.search) return;
@@ -245,6 +271,43 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     }, 300);
     return () => clearTimeout(timer);
   }, [search, filters.search]);
+
+  // Debounce transfer search
+  useEffect(() => {
+    const q = transferSearch.trim();
+    if (q === transferFilters.search) return;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setTransferFilters((f) => ({ ...f, search: q }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [transferSearch, transferFilters.search]);
+
+  // Debounce movement search
+  useEffect(() => {
+    const q = movementSearch.trim();
+    if (q === movementFilters.search) return;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setMovementFilters((f) => ({ ...f, search: q }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [movementSearch, movementFilters.search]);
+
+  // Load red badge count (PENDING_APPROVAL + APPROVED) for user's assigned branch
+  useEffect(() => {
+    let cancelled = false;
+    fetchTransferSummary(currentBranch?.id ?? "")
+      .then((data) => {
+        if (!cancelled) setActiveTransferCount(Number(data.activeCount) || 0);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveTransferCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentBranch?.id, reloadKey]);
 
   // Load branches, zones (for selectedBranchId), and active products
   useEffect(() => {
@@ -282,9 +345,11 @@ export default function InventoryPage({ lang, user, currentBranch }) {
               branchId: selectedBranchId,
               status: transferFilters.status,
               direction: transferFilters.direction,
+              search: transferFilters.search,
             })
           : fetchInventoryMovements({
               branchId: selectedBranchId,
+              search: movementFilters.search,
               limit: 80,
             });
 
@@ -310,7 +375,15 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     return () => {
       cancelled = true;
     };
-  }, [tab, selectedBranchId, filters, transferFilters, reloadKey, lang]);
+  }, [
+    tab,
+    selectedBranchId,
+    filters,
+    transferFilters,
+    movementFilters,
+    reloadKey,
+    lang,
+  ]);
 
   const orderedZones = useMemo(() => buildTreeList(zones), [zones]);
 
@@ -435,13 +508,22 @@ export default function InventoryPage({ lang, user, currentBranch }) {
           <button
             type="button"
             onClick={() => handleTabChange("transfers")}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
               tab === "transfers"
                 ? "bg-amber-400 text-slate-950"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            {t.tabTransfers}
+            <span>{t.tabTransfers}</span>
+            {activeTransferCount > 0 && (
+              <span
+                className={`font-bold ${
+                  tab === "transfers" ? "text-red-700" : "text-red-400"
+                }`}
+              >
+                ({activeTransferCount})
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -577,9 +659,28 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         </div>
       )}
 
-      {/* Transfers Tab Filters */}
+      {/* Transfers Tab Filters + Product Search */}
       {tab === "transfers" && (
         <div className="flex flex-wrap gap-3 mb-6">
+          <div className="relative flex-1 min-w-60">
+            <input
+              value={transferSearch}
+              onChange={(e) => setTransferSearch(e.target.value)}
+              placeholder={t.transferSearchPlaceholder}
+              className={`${selectClass} w-full pr-10`}
+            />
+            {transferSearch && (
+              <button
+                onClick={() => setTransferSearch("")}
+                type="button"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/40 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                title="Clear search"
+              >
+                X
+              </button>
+            )}
+          </div>
+
           <select
             value={transferFilters.status}
             onChange={(e) => updateTransferFilters({ status: e.target.value })}
@@ -606,6 +707,30 @@ export default function InventoryPage({ lang, user, currentBranch }) {
               <option value="OUTGOING">{t.dirOutgoing}</option>
             </select>
           )}
+        </div>
+      )}
+
+      {/* Movements Tab Product / Ref Search */}
+      {tab === "movements" && (
+        <div className="flex flex-wrap gap-3 mb-6">
+          <div className="relative flex-1 min-w-60">
+            <input
+              value={movementSearch}
+              onChange={(e) => setMovementSearch(e.target.value)}
+              placeholder={t.movementSearchPlaceholder}
+              className={`${selectClass} w-full pr-10`}
+            />
+            {movementSearch && (
+              <button
+                onClick={() => setMovementSearch("")}
+                type="button"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/40 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                title="Clear search"
+              >
+                X
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -900,6 +1025,19 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                       </td>
 
                       <td className="px-5 py-4 text-xs text-slate-300">
+                        {selectedBranchId && (
+                          <span
+                            className={`inline-block mb-1 text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                              tr.targetBranchId === selectedBranchId
+                                ? "bg-emerald-500/10 text-emerald-300"
+                                : "bg-sky-500/10 text-sky-300"
+                            }`}
+                          >
+                            {tr.targetBranchId === selectedBranchId
+                              ? t.badgeIncoming
+                              : t.badgeOutgoing}
+                          </span>
+                        )}
                         <p>
                           {tr.sourceBranch.code}
                           {tr.sourceZone ? `/${tr.sourceZone.code}` : ""}
@@ -1184,7 +1322,11 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         onClose={() => setTransferStockTarget(null)}
         onSuccess={() => {
           setTransferStockTarget(null);
-          handleTabChange("transfers");
+          if (currentBranch?.id && selectedBranchId !== currentBranch.id) {
+            setSelectedBranchId(currentBranch.id);
+            setFilters((f) => ({ ...f, zoneId: "" }));
+          }
+          setTab("transfers");
           triggerReload();
         }}
       />

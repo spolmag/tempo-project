@@ -47,16 +47,25 @@ export function fetchInventoryMovements({
   branchId = "",
   productId = "",
   type = "",
+  search = "",
   limit = 50,
 } = {}) {
   const params = new URLSearchParams();
   if (branchId) params.set("branchId", branchId);
   if (productId) params.set("productId", productId);
   if (type) params.set("type", type);
+  if (search) params.set("search", search);
   if (limit) params.set("limit", String(limit));
 
   const qs = params.toString();
   return apiFetch(`/api/inventory/movements${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchTransferSummary(branchId = "") {
+  const params = new URLSearchParams();
+  if (branchId) params.set("branchId", branchId);
+  const qs = params.toString();
+  return apiFetch(`/api/inventory/transfers/summary${qs ? `?${qs}` : ""}`);
 }
 
 export function receiveStock(payload) {
@@ -84,11 +93,13 @@ export function fetchTransferRequests({
   branchId = "",
   status = "",
   direction = "",
+  search = "",
 } = {}) {
   const params = new URLSearchParams();
   if (branchId) params.set("branchId", branchId);
   if (status) params.set("status", status);
   if (direction) params.set("direction", direction);
+  if (search) params.set("search", search);
 
   const qs = params.toString();
   return apiFetch(`/api/inventory/transfers${qs ? `?${qs}` : ""}`);
