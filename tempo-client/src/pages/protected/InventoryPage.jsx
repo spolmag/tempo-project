@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   fetchInventoryOptions,
   fetchInventoryStocks,
@@ -206,10 +206,15 @@ const TEXT = {
 const selectClass =
   "bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500/60";
 
+const VALID_TABS = ["stocks", "transfers", "movements"];
+
 export default function InventoryPage({ lang, user, currentBranch }) {
   const t = TEXT[lang] ?? TEXT.th;
 
-  const [tab, setTab] = useState("stocks");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const tab = VALID_TABS.includes(rawTab) ? rawTab : "stocks";
+
   const [branches, setBranches] = useState([]);
   const [zones, setZones] = useState([]);
   const [products, setProducts] = useState([]);
@@ -436,7 +441,18 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   function handleTabChange(nextTab) {
     if (nextTab === tab) return;
     setLoading(true);
-    setTab(nextTab);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextTab === "stocks") {
+          next.delete("tab");
+        } else {
+          next.set("tab", nextTab);
+        }
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   function triggerReload() {
@@ -988,10 +1004,17 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                       isAdmin ||
                       (isManager && tr.targetBranchId === currentBranch?.id));
 
+                  const rowBgClass =
+                    tr.status === "PENDING_APPROVAL"
+                      ? "bg-amber-500/10 hover:bg-amber-500/15"
+                      : tr.status === "APPROVED"
+                        ? "bg-sky-500/10 hover:bg-sky-500/15"
+                        : "opacity-60 hover:opacity-90";
+
                   return (
                     <tr
                       key={tr.id}
-                      className="border-b border-slate-800/60 last:border-0"
+                      className={`border-b border-slate-800/60 last:border-0 transition ${rowBgClass}`}
                     >
                       <td className="px-5 py-4 whitespace-nowrap">
                         <p className="font-mono text-xs font-bold text-amber-400">
@@ -1326,7 +1349,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
             setSelectedBranchId(currentBranch.id);
             setFilters((f) => ({ ...f, zoneId: "" }));
           }
-          setTab("transfers");
+          handleTabChange("transfers");
           triggerReload();
         }}
       />

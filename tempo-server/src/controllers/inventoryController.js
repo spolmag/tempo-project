@@ -358,7 +358,14 @@ export async function listInventoryMovements(req, res) {
     const andConditions = [];
     if (branchId) {
       andConditions.push({
-        OR: [{ fromBranchId: branchId }, { toBranchId: branchId }],
+        OR: [
+          { type: "TRANSFER_OUT", fromBranchId: branchId },
+          { type: "TRANSFER_IN", toBranchId: branchId },
+          {
+            type: { notIn: ["TRANSFER_OUT", "TRANSFER_IN"] },
+            OR: [{ fromBranchId: branchId }, { toBranchId: branchId }],
+          },
+        ],
       });
     }
     if (productId) andConditions.push({ productId });
