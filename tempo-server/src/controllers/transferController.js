@@ -109,27 +109,77 @@ async function isBranchManagerOrAdmin(user, branchId) {
   return hasBranchAccess(user, branchId);
 }
 
-// GET /api/inventory/transfers?branchId=&status=&direction=
+// GET /api/inventory/transfers/summary?branchId=
+// Return count of active transfers (PENDING_APPROVAL + APPROVED) for the red badge
+export async function getTransferSummary(req, res) {
+  try {
+    const branchId =
+      clean(req.query.branchId) || clean(req.headers["x-branch-id"]);
+
+    const where = {
+      status: { in: ["PENDING_APPROVAL", "APPROVED"] },
+    };
+
+    if (branchId) {
+      where.OR = [{ sourceBranchId: branchId }, { targetBranchId: branchId }];
+    }
+
+    const activeCount = await prisma.stockTransferRequest.count({ where });
+
+    res.json({ activeCount });
+  } catch (err) {
+    console.error("getTransferSummary error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// GET /api/inventory/transfers?branchId=&status=&direction=&search=
 export async function listTransferRequests(req, res) {
   try {
     const branchId = clean(req.query.branchId);
     const status = clean(req.query.status);
     const direction = clean(req.query.direction); // "INCOMING" | "OUTGOING"
+    const q = clean(req.query.search);
 
-    const where = {};
+    const andConditions = [];
+
     if (status && TRANSFER_STATUSES.includes(status)) {
-      where.status = status;
+      andConditions.push({ status });
     }
 
     if (branchId) {
       if (direction === "INCOMING") {
-        where.targetBranchId = branchId;
+        andConditions.push({ targetBranchId: branchId });
       } else if (direction === "OUTGOING") {
-        where.sourceBranchId = branchId;
+        andConditions.push({ sourceBranchId: branchId });
       } else {
-        where.OR = [{ sourceBranchId: branchId }, { targetBranchId: branchId }];
+        andConditions.push({
+          OR: [{ sourceBranchId: branchId }, { targetBranchId: branchId }],
+        });
       }
     }
+
+    if (q) {
+      andConditions.push({
+        OR: [
+          { requestNo: { contains: q, mode: "insensitive" } },
+          { reason: { contains: q, mode: "insensitive" } },
+          {
+            product: {
+              OR: [
+                { code: { contains: q, mode: "insensitive" } },
+                { barcode: { contains: q, mode: "insensitive" } },
+                { brand: { contains: q, mode: "insensitive" } },
+                { nameTh: { contains: q, mode: "insensitive" } },
+                { nameEn: { contains: q, mode: "insensitive" } },
+              ],
+            },
+          },
+        ],
+      });
+    }
+
+    const where = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const transfers = await prisma.stockTransferRequest.findMany({
       where,
@@ -261,7 +311,12 @@ export async function createTransferRequest(req, res) {
       return res.status(400).json({ code: "INSUFFICIENT_STOCK" });
     }
 
-    // 6. Create transfer request
+    // 6. Auto-approve target side if requester is Target Branch Manager or Admin
+    const autoApproveTarget = await isBranchManagerOrAdmin(
+      req.user,
+      targetBranchId,
+    );
+
     const transfer = await prisma.stockTransferRequest.create({
       data: {
         requestNo: generateRequestNo(),
@@ -276,6 +331,12 @@ export async function createTransferRequest(req, res) {
         targetPurpose,
         reason,
         requestedById: req.user.id,
+        ...(autoApproveTarget
+          ? {
+              targetApprovedById: req.user.id,
+              targetApprovedAt: new Date(),
+            }
+          : {}),
       },
       select: TRANSFER_SELECT,
     });

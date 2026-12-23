@@ -352,14 +352,38 @@ export async function listSerialItems(req, res) {
 export async function listInventoryMovements(req, res) {
   try {
     const { branchId, productId, type } = req.query;
+    const q = clean(req.query.search);
     const limit = Math.min(Number(req.query.limit) || 50, 200);
 
-    const where = {};
+    const andConditions = [];
     if (branchId) {
-      where.OR = [{ fromBranchId: branchId }, { toBranchId: branchId }];
+      andConditions.push({
+        OR: [{ fromBranchId: branchId }, { toBranchId: branchId }],
+      });
     }
-    if (productId) where.productId = productId;
-    if (type) where.type = type;
+    if (productId) andConditions.push({ productId });
+    if (type) andConditions.push({ type });
+
+    if (q) {
+      andConditions.push({
+        OR: [
+          { referenceCode: { contains: q, mode: "insensitive" } },
+          { note: { contains: q, mode: "insensitive" } },
+          {
+            product: {
+              OR: [
+                { code: { contains: q, mode: "insensitive" } },
+                { barcode: { contains: q, mode: "insensitive" } },
+                { brand: { contains: q, mode: "insensitive" } },
+                { nameTh: { contains: q, mode: "insensitive" } },
+                { nameEn: { contains: q, mode: "insensitive" } },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    const where = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const rawMovements = await prisma.inventoryMovement.findMany({
       where,

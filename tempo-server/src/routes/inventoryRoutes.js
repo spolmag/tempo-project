@@ -10,6 +10,7 @@ import {
   registerSerialNumbers,
 } from "../controllers/inventoryController.js";
 import {
+  getTransferSummary,
   listTransferRequests,
   createTransferRequest,
   approveTransferRequest,
@@ -32,6 +33,7 @@ router.post("/move", moveStockInBranch);
 router.post("/serials/register", registerSerialNumbers);
 
 // Inter-Branch Stock transfers
+router.get("/transfers/summary", getTransferSummary);
 router.get("/transfers", listTransferRequests);
 router.post("/transfers", createTransferRequest);
 router.post("/transfers/:id/approve", approveTransferRequest);
