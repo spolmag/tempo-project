@@ -40,6 +40,10 @@ const MESSAGES = {
     SOURCE_ZONE_REQUIRED: "กรุณาระบุโซนต้นทางที่จะตัดสต็อกสินค้าออก",
     SERIAL_COUNT_MISMATCH:
       "จำนวนหมายเลขเครื่อง (S/N) ที่ระบุไม่ตรงกับจำนวนสินค้าที่ขอโอน",
+    INVALID_RECEIVED_QUANTITY:
+      "จำนวนรับสินค้าต้องอยู่ระหว่าง 1 ถึงจำนวนที่ได้รับอนุมัติโอน (หากไม่ได้รับสินค้าเลย กรุณาปฏิเสธหรือยกเลิกคำขอโอน)",
+    DISCREPANCY_ACTION_REQUIRED:
+      "กรุณาระบุการจัดการสินค้าส่วนต่างที่ได้รับไม่ครบ",
   },
   en: {
     MISSING_BRANCH: "Please select a branch",
@@ -86,6 +90,10 @@ const MESSAGES = {
     SOURCE_ZONE_REQUIRED: "Please select the source zone to deduct stock from",
     SERIAL_COUNT_MISMATCH:
       "The number of serial numbers does not match the requested quantity",
+    INVALID_RECEIVED_QUANTITY:
+      "Received quantity must be between 1 and approved quantity (if 0 arrived, reject or cancel the request)",
+    DISCREPANCY_ACTION_REQUIRED:
+      "Please select how to handle the missing/shortage quantity",
   },
 };
 

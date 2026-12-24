@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import prisma from "../lib/prisma.js";
-import { transferLotsFifo } from "../lib/fifoLots.js";
+import { transferLotsFifo, deductLotsFifo } from "../lib/fifoLots.js";
 
 const STOCK_PURPOSE = ["FOR_SALE", "EQUIPMENT"];
 const SERIAL_REGEX = /^[A-Za-z0-9._/-]{2,60}$/;
@@ -27,6 +27,9 @@ const TRANSFER_SELECT = {
   targetPurpose: true,
   reason: true,
   rejectReason: true,
+  receivedQty: true,
+  discrepancyAction: true,
+  discrepancyNote: true,
   requestedById: true,
   targetApprovedById: true,
   targetApprovedAt: true,
@@ -620,10 +623,11 @@ export async function approveTransferRequest(req, res) {
 }
 
 // POST /api/inventory/transfers/:id/complete
-// Target Branch confirms physical receipt of the approved transfer
+// Target Branch confirms physical receipt (supports exact count OR shortage handling)
 export async function completeTransferRequest(req, res) {
   try {
     const { id } = req.params;
+    const body = req.body ?? {};
 
     const transfer = await prisma.stockTransferRequest.findUnique({
       where: { id },
@@ -648,8 +652,74 @@ export async function completeTransferRequest(req, res) {
       return res.status(403).json({ code: "BRANCH_FORBIDDEN" });
     }
 
+    // Parse actual received quantity & serials
+    const hasSerials = transfer.serialNumbers.length > 0;
+    let receivedSerials = transfer.serialNumbers;
+    let missingSerials = [];
+    let receivedQty =
+      body.receivedQty !== undefined &&
+      body.receivedQty !== null &&
+      body.receivedQty !== ""
+        ? Number(body.receivedQty)
+        : transfer.quantity;
+
+    if (hasSerials) {
+      if (body.receivedSerialNumbers !== undefined) {
+        const { list: parsed, hasDuplicates } = cleanSerialList(
+          body.receivedSerialNumbers,
+        );
+        if (hasDuplicates) {
+          return res.status(400).json({ code: "DUPLICATE_SERIAL_NUMBERS" });
+        }
+        const approvedSet = new Set(transfer.serialNumbers);
+        for (const sn of parsed) {
+          if (!approvedSet.has(sn)) {
+            return res
+              .status(400)
+              .json({ code: "INVALID_SERIAL_NUMBER", serialNumber: sn });
+          }
+        }
+        receivedSerials = parsed;
+        receivedQty = parsed.length;
+      }
+      const receivedSet = new Set(receivedSerials);
+      missingSerials = transfer.serialNumbers.filter(
+        (sn) => !receivedSet.has(sn),
+      );
+    }
+
+    // Must receive at least 1 and no more than approved quantity
+    if (
+      !Number.isInteger(receivedQty) ||
+      receivedQty < 1 ||
+      receivedQty > transfer.quantity
+    ) {
+      return res.status(400).json({ code: "INVALID_RECEIVED_QUANTITY" });
+    }
+
+    const shortageQty = transfer.quantity - receivedQty;
+    const discrepancyAction =
+      shortageQty > 0 ? clean(body.discrepancyAction) : null;
+    const discrepancyNote =
+      shortageQty > 0 ? clean(body.discrepancyNote) : null;
+
+    if (
+      shortageQty > 0 &&
+      !["RETURN_TO_SOURCE", "WRITE_OFF"].includes(discrepancyAction)
+    ) {
+      return res.status(400).json({ code: "DISCREPANCY_ACTION_REQUIRED" });
+    }
+
+    // How much leaves source stock:
+    // - RETURN_TO_SOURCE: only receivedQty leaves source (missing units stay in source)
+    // - WRITE_OFF or full receipt: full transfer.quantity leaves source
+    const sourceQtyDecrement =
+      shortageQty > 0 && discrepancyAction === "RETURN_TO_SOURCE"
+        ? receivedQty
+        : transfer.quantity;
+
     const updated = await prisma.$transaction(async (tx) => {
-      // 1. Deduct source quantity & reservedQty
+      // 1. Update source stock (always release full transfer.quantity from reservedQty)
       const sourceStock = await tx.inventoryStock.update({
         where: {
           branchId_zoneId_productId_purpose: {
@@ -660,12 +730,12 @@ export async function completeTransferRequest(req, res) {
           },
         },
         data: {
-          quantity: { decrement: transfer.quantity },
+          quantity: { decrement: sourceQtyDecrement },
           reservedQty: { decrement: transfer.quantity },
         },
       });
 
-      // 2. Add to target branch zone stock
+      // 2. Add actually received quantity to target branch zone stock
       const targetStock = await tx.inventoryStock.upsert({
         where: {
           branchId_zoneId_productId_purpose: {
@@ -680,19 +750,19 @@ export async function completeTransferRequest(req, res) {
           zoneId: transfer.targetZoneId,
           productId: transfer.productId,
           purpose: transfer.targetPurpose,
-          quantity: transfer.quantity,
+          quantity: receivedQty,
         },
         update: {
-          quantity: { increment: transfer.quantity },
+          quantity: { increment: receivedQty },
         },
       });
 
-      // 3. Move IN_TRANSIT serial items into target branch & zone
-      if (transfer.serialNumbers.length > 0) {
+      // 3. Move received IN_TRANSIT serials to target branch & handle missing serials
+      if (receivedSerials.length > 0) {
         await tx.inventorySerialItem.updateMany({
           where: {
             productId: transfer.productId,
-            serialNumber: { in: transfer.serialNumbers },
+            serialNumber: { in: receivedSerials },
           },
           data: {
             status: "IN_STOCK",
@@ -704,6 +774,28 @@ export async function completeTransferRequest(req, res) {
         });
       }
 
+      if (missingSerials.length > 0) {
+        await tx.inventorySerialItem.updateMany({
+          where: {
+            productId: transfer.productId,
+            serialNumber: { in: missingSerials },
+          },
+          data:
+            discrepancyAction === "WRITE_OFF"
+              ? {
+                  status: "WRITTEN_OFF",
+                  note:
+                    discrepancyNote ||
+                    `Lost/damaged in transit (${transfer.requestNo})`,
+                  updatedById: req.user.id,
+                }
+              : {
+                  status: "IN_STOCK",
+                  updatedById: req.user.id,
+                },
+        });
+      }
+
       // 4. Move FIFO batch lots (preserves original unitCost & receivedAt)
       const { weightedUnitCost } = await transferLotsFifo(tx, {
         sourceStockId: sourceStock.id,
@@ -712,15 +804,19 @@ export async function completeTransferRequest(req, res) {
         targetZoneId: transfer.targetZoneId,
         productId: transfer.productId,
         targetPurpose: transfer.targetPurpose,
-        quantity: transfer.quantity,
-        serialNumbers: transfer.serialNumbers,
+        quantity: receivedQty,
+        serialNumbers: receivedSerials,
       });
 
-      // 5. Write TRANSFER_OUT and TRANSFER_IN audit movements
+      // 5. Write TRANSFER_OUT and TRANSFER_IN audit movements for receivedQty
+      const movementNote = discrepancyNote
+        ? `${transfer.reason ? `${transfer.reason} | ` : ""}${discrepancyNote}`
+        : transfer.reason;
+
       const baseMovement = {
         productId: transfer.productId,
-        quantity: transfer.quantity,
-        serialNumbers: transfer.serialNumbers,
+        quantity: receivedQty,
+        serialNumbers: receivedSerials,
         fromBranchId: transfer.sourceBranchId,
         fromZoneId: transfer.sourceZoneId,
         fromPurpose: transfer.sourcePurpose,
@@ -729,7 +825,7 @@ export async function completeTransferRequest(req, res) {
         toPurpose: transfer.targetPurpose,
         unitCost: weightedUnitCost ?? transfer.product.costPrice,
         referenceCode: transfer.requestNo,
-        note: transfer.reason,
+        note: movementNote,
         createdById: req.user.id,
       };
 
@@ -740,11 +836,40 @@ export async function completeTransferRequest(req, res) {
         ],
       });
 
-      // 6. Mark transfer COMPLETED
+      // 6. If shortage is WRITE_OFF, deduct missing FIFO lots & log ADJUSTMENT loss
+      if (shortageQty > 0 && discrepancyAction === "WRITE_OFF") {
+        const { weightedUnitCost: lossUnitCost } = await deductLotsFifo(tx, {
+          sourceStockId: sourceStock.id,
+          productId: transfer.productId,
+          quantity: shortageQty,
+          serialNumbers: missingSerials,
+        });
+
+        await tx.inventoryMovement.create({
+          data: {
+            type: "ADJUSTMENT",
+            productId: transfer.productId,
+            quantity: shortageQty,
+            serialNumbers: missingSerials,
+            fromBranchId: transfer.sourceBranchId,
+            fromZoneId: transfer.sourceZoneId,
+            fromPurpose: transfer.sourcePurpose,
+            unitCost: lossUnitCost ?? transfer.product.costPrice,
+            referenceCode: transfer.requestNo,
+            note: discrepancyNote || "Lost/damaged in transit (Write-off)",
+            createdById: req.user.id,
+          },
+        });
+      }
+
+      // 7. Mark transfer COMPLETED with receipt audit fields
       return tx.stockTransferRequest.update({
         where: { id },
         data: {
           status: "COMPLETED",
+          receivedQty,
+          discrepancyAction,
+          discrepancyNote,
           completedById: req.user.id,
           completedAt: new Date(),
         },

@@ -382,6 +382,9 @@ model StockTransferRequest {
   reason            String?
   rejectReason      String?
   requestedById     String
+  receivedQty       Int?
+  discrepancyAction String?
+  discrepancyNote   String?
   targetApprovedById  String?
   targetApprovedAt  DateTime?
   sourceApprovedById  String?

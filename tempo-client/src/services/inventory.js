@@ -119,10 +119,10 @@ export function approveTransferRequest(id, payload = {}) {
   });
 }
 
-export function completeTransferRequest(id) {
+export function completeTransferRequest(id, payload = {}) {
   return apiFetch(`/api/inventory/transfers/${id}/complete`, {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify(payload),
   });
 }
 

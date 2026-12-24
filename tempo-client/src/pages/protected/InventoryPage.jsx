@@ -100,6 +100,25 @@ const TEXT = {
     completeTransferBtn: "📦 ยืนยันรับของ",
     rejectBtn: "ปฏิเสธ",
     cancelRequestBtn: "ยกเลิก",
+    shortageReceivedBadge: "รับจริง",
+    shortageReturnedTag: "ยอดคืนต้นทาง",
+    shortageWriteOffTag: "ตัดสูญหาย/ชำรุด",
+    receiptModalTitle: "📦 ยืนยันการรับสินค้าโอน",
+    receiptApprovedQty: "จำนวนที่ได้รับอนุมัติโอน",
+    receiptActualQty: "จำนวนรับจริง",
+    receiptSerialsLabel: "เลือกหมายเลขเครื่องที่ได้รับจริง",
+    receiptOverageHint:
+      "💡 หากได้รับสินค้าเกินจำนวนอนุมัติ ให้รับตามยอดอนุมัติเท่านั้น ส่งคืนสินค้าส่วนที่เกินหรือเปิดคำขอโอนเพิ่มใหม่",
+    receiptShortageBanner: "จำนวนสินค้าขาด",
+    receiptActionLabel: "การจัดการกับสินค้าส่วนที่ขาด",
+    receiptActionReturn:
+      "สาขาต้นทางนับผิด / ส่งไม่ครบ (คืนยอดส่วนต่างกลับเข้าสต็อกสาขาต้นทาง)",
+    receiptActionWriteOff:
+      "สินค้าสูญหายหรือชำรุดระหว่างจัดส่ง (ตัดยอดสต็อกสินค้าจากสาขาต้นทาง)",
+    receiptNoteLabel: "หมายเหตุส่วนต่าง (ควรระบุ)",
+    receiptNotePlaceholder: "ต.ย. ต้นทางส่งขาด 1 ชิ้น",
+    confirmReceiptSubmit: "ยีนยันรับสินค้า",
+    confirmReceiptSaving: "กำลังบันทึก...",
     colTime: "วัน / เวลา",
     colType: "ประเภทรายการ",
     colFromTo: "ต้นทาง ➔ ปลายทาง",
@@ -181,6 +200,25 @@ const TEXT = {
     completeTransferBtn: "📦 Confirm Receipt",
     rejectBtn: "Reject",
     cancelRequestBtn: "Cancel",
+    shortageReceivedBadge: "Received",
+    shortageReturnedTag: "Returned to Source",
+    shortageWriteOffTag: "Written Off",
+    receiptModalTitle: "📦 Confirm Transfer Receipt",
+    receiptApprovedQty: "Approved Quantity",
+    receiptActualQty: "Actual Received Quantity",
+    receiptSerialsLabel: "Check Serial Number(s) actually received",
+    receiptOverageHint:
+      "💡 Received more than approved? Confirm only the approved quantity, then return the extra unit(s) or submit a new transfer request.",
+    receiptShortageBanner: "Shortage detected",
+    receiptActionLabel: "How should the missing unit(s) be handled?",
+    receiptActionReturn:
+      "Source branch miscounted (return missing qty back to source stock)",
+    receiptActionWriteOff:
+      "Lost or demaged in transit (write off missing qty as adjustment)",
+    receiptNoteLabel: "Discrepancy Note (Recommended)",
+    receiptNotePlaceholder: "e.g. Only 9 books arrived in the box",
+    confirmReceiptSubmit: "Confirm Receipt",
+    confirmReceiptSaving: "Confirming...",
     colTime: "Date / Time",
     colType: "Type",
     colFromTo: "From ➔ To",
@@ -264,6 +302,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   // Phase 2 Modals
   const [transferStockTarget, setTransferStockTarget] = useState(null);
   const [approveTarget, setApproveTarget] = useState(null);
+  const [completeTarget, setCompleteTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
 
   // Debounce stock search
@@ -299,7 +338,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     return () => clearTimeout(timer);
   }, [movementSearch, movementFilters.search]);
 
-  // Load red badge count (PENDING_APPROVAL + APPROVED) for user's assigned branch
+  // Load red badge count (PENDING_APPROVAL + APPROVED) on mount, tab switch, or reload
   useEffect(() => {
     let cancelled = false;
     fetchTransferSummary(currentBranch?.id ?? "")
@@ -312,7 +351,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     return () => {
       cancelled = true;
     };
-  }, [currentBranch?.id, reloadKey]);
+  }, [currentBranch?.id, tab, reloadKey]);
 
   // Load branches, zones (for selectedBranchId), and active products
   useEffect(() => {
@@ -1004,6 +1043,12 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                       isAdmin ||
                       (isManager && tr.targetBranchId === currentBranch?.id));
 
+                  const hasShortage =
+                    tr.status === "COMPLETED" &&
+                    tr.receivedQty !== null &&
+                    tr.receivedQty !== undefined &&
+                    tr.receivedQty < tr.quantity;
+
                   const rowBgClass =
                     tr.status === "PENDING_APPROVAL"
                       ? "bg-amber-500/10 hover:bg-amber-500/15"
@@ -1035,6 +1080,16 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                             ×{tr.quantity}
                           </span>
                         </p>
+                        {hasShortage && (
+                          <p className="text-[11px] text-amber-300 mt-0.5">
+                            ⚠️ {t.shortageReceivedBadge}: {tr.receivedQty}/
+                            {tr.quantity} (
+                            {tr.discrepancyAction === "WRITE_OFF"
+                              ? t.shortageWriteOffTag
+                              : t.shortageReturnedTag}
+                            ) {tr.discrepancyNote && `${tr.discrepancyNote}`}
+                          </p>
+                        )}
                         {tr.serialNumbers?.length > 0 && (
                           <p className="font-mono text-[11px] text-slate-400 mt-0.5">
                             S/N: {tr.serialNumbers.join(", ")}
@@ -1143,11 +1198,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                             <button
                               type="button"
                               disabled={busy}
-                              onClick={() =>
-                                runTransferAction(tr.id, () =>
-                                  completeTransferRequest(tr.id),
-                                )
-                              }
+                              onClick={() => setCompleteTarget(tr)}
                               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-400 text-slate-950 hover:bg-emerald-300 disabled:opacity-50 transition cursor-pointer"
                             >
                               {t.completeTransferBtn}
@@ -1365,7 +1416,22 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         }}
       />
 
-      {/* Modal 7: Reject Transfer with Reason */}
+      {/* Modal 7: Confirm transfer receipt (with shortage handling) */}
+      {completeTarget && (
+        <ConfirmReceiptModal
+          key={completeTarget.id}
+          transfer={completeTarget}
+          lang={lang}
+          t={t}
+          onClose={() => setCompleteTarget(null)}
+          onSuccess={() => {
+            setCompleteTarget(null);
+            triggerReload();
+          }}
+        />
+      )}
+
+      {/* Modal 8: Reject Transfer with Reason */}
       {rejectTarget && (
         <RejectTransferModal
           key={rejectTarget.id}
@@ -1381,6 +1447,222 @@ export default function InventoryPage({ lang, user, currentBranch }) {
           }
         />
       )}
+    </div>
+  );
+}
+
+function ConfirmReceiptModal({ transfer, lang, t, onClose, onSuccess }) {
+  const hasSerials = (transfer.serialNumbers?.length ?? 0) > 0;
+
+  const [receivedQty, setReceivedQty] = useState(String(transfer.quantity));
+  const [checkedSerials, setCheckedSerials] = useState(
+    () => transfer.serialNumbers ?? [],
+  );
+  const [discrepancyAction, setDiscrepancyAction] =
+    useState("RETURN_TO_SOURCE");
+  const [discrepancyNote, setDiscrepancyNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const effectiveQty = hasSerials ? checkedSerials.length : Number(receivedQty);
+  const isShortage =
+    Number.isInteger(effectiveQty) &&
+    effectiveQty >= 1 &&
+    effectiveQty < transfer.quantity;
+  const shortageQty = isShortage ? transfer.quantity - effectiveQty : 0;
+
+  function toggleSerial(sn) {
+    setCheckedSerials((prev) =>
+      prev.includes(sn) ? prev.filter((item) => item !== sn) : [...prev, sn],
+    );
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      await completeTransferRequest(transfer.id, {
+        receivedQty: effectiveQty,
+        ...(hasSerials ? { receivedSerialNumbers: checkedSerials } : {}),
+        ...(isShortage
+          ? {
+              discrepancyAction,
+              discrepancyNote: discrepancyNote.trim() || undefined,
+            }
+          : {}),
+      });
+      onSuccess();
+    } catch (err) {
+      setError(inventoryErrorMessage(err, lang));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h3 className="text-base font-bold text-slate-100">
+              {t.receiptModalTitle}
+            </h3>
+            <p className="text-xs font-mono text-amber-400 mt-0.5">
+              {transfer.requestNo}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-200 px-2 py-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Summary */}
+        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs space-y-1">
+          <p className="font-semibold text-slate-100">
+            <span className="font-mono text-amber-300 mr-1.5">
+              {transfer.product.code}
+            </span>
+            {productName(transfer.product, lang)}
+          </p>
+          <p className="text-slate-400">
+            {t.receiptApprovedQty}:{" "}
+            <strong className="text-emerald-300">
+              {transfer.quantity} {productUnit(transfer.product, lang)}
+            </strong>{" "}
+            • {transfer.sourceBranch.code} ➔ {transfer.targetBranch.code}/
+            {transfer.targetZone.code}
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 mt-4" noValidate>
+          {hasSerials ? (
+            <div>
+              <span className="block text-xs text-slate-400 mb-2">
+                {t.receiptSerialsLabel} ({checkedSerials.length}/
+                {transfer.quantity})
+              </span>
+              <div className="grid sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                {transfer.serialNumbers.map((sn) => {
+                  const checked = checkedSerials.includes(sn);
+                  return (
+                    <label
+                      key={sn}
+                      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-mono cursor-pointer transition ${
+                        checked
+                          ? "border-emerald-400/60 bg-emerald-400/10 text-emerald-200"
+                          : "border-red-500/30 bg-red-500/5 text-slate-400 line-through"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSerial(sn)}
+                        className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-emerald-400 focus:ring-emerald-400 "
+                      />
+                      <span>{sn}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <label className="block">
+              <span className="block text-xs text-slate-400 mb-1.5">
+                {t.receiptActualQty} <span className="text-amber-400">*</span>
+              </span>
+              <input
+                type="number"
+                min="1"
+                max={transfer.quantity}
+                step="1"
+                value={receivedQty}
+                onChange={(e) => setReceivedQty(e.target.value)}
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-amber-400"
+              />
+            </label>
+          )}
+
+          {/* Shortage Handling Section (only show when received < approved)*/}
+          {isShortage && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+              <p className="text-xs font-semibold text-amber-300">
+                ⚠️ {t.receiptShortageBanner}: {shortageQty}{" "}
+                {productUnit(transfer.product, lang)}
+              </p>
+
+              <div className="space-y-2">
+                <span className="block text-xs text-slate-300">
+                  {t.receiptActionLabel}
+                </span>
+                <label className="flex items-start gap-2.5 text-xs text-slate-200 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="discrepancyAction"
+                    value="RETURN_TO_SOURCE"
+                    checked={discrepancyAction === "RETURN_TO_SOURCE"}
+                    onChange={(e) => setDiscrepancyAction(e.target.value)}
+                    className="mt-0.5 text-amber-400 focus:ring-amber-400"
+                  />
+                  <span>{t.receiptActionReturn}</span>
+                </label>
+                <label className="flex items-start gap-2.5 text-xs text-slate-200 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="discrepancyAction"
+                    value="WRITE_OFF"
+                    checked={discrepancyAction === "WRITE_OFF"}
+                    onChange={(e) => setDiscrepancyAction(e.target.value)}
+                    className="mt-0.5 text-red-400 focus:ring-red-400"
+                  />
+                  <span>{t.receiptActionWriteOff}</span>
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="block text-xs text-slate-300 mb-1">
+                  {t.receiptNoteLabel}
+                </span>
+                <input
+                  value={discrepancyNote}
+                  onChange={(e) => setDiscrepancyNote(e.target.value)}
+                  placeholder={t.receiptNotePlaceholder}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                />
+              </label>
+            </div>
+          )}
+
+          <p className="text-[11px] text-slate-500">{t.receiptOverageHint}</p>
+
+          {error && (
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 transition cursor-pointer"
+            >
+              {t.cancelLabel}
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-semibold hover:bg-emerald-300 disabled:opacity-50 transition cursor-pointer"
+            >
+              {submitting ? t.confirmReceiptSaving : t.confirmReceiptSubmit}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

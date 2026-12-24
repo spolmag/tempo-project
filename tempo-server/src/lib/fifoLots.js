@@ -238,3 +238,78 @@ export async function assignSerialsToOldestLots(tx, stockId, serialNumbers) {
 
   return assignments;
 }
+
+// Deduct lots using exact serial lots + FIFO without creating destination lotS (for write-offs / sales)
+export async function deductLotsFifo(
+  tx,
+  { sourceStockId, productId, quantity, serialNumbers = [] },
+) {
+  let remaining = quantity;
+  let totalDeductedCost = 0;
+
+  // 1. Deduct from exact source lots of specified serial numbers first
+  if (serialNumbers.length > 0) {
+    const serialItems = await tx.inventorySerialItem.findMany({
+      where: {
+        productId,
+        serialNumber: { in: serialNumbers },
+      },
+      include: { lot: true },
+    });
+
+    const byLotId = new Map();
+    for (const item of serialItems) {
+      if (
+        item.lot &&
+        item.lot.stockId === sourceStockId &&
+        item.lot.quantity > 0
+      ) {
+        const entry = byLotId.get(item.lot.id) ?? { lot: item.lot, count: 0 };
+        entry.count += 1;
+        byLotId.set(item.lot.id, entry);
+      }
+    }
+
+    for (const { lot, count } of byLotId.values()) {
+      const take = Math.min(count, lot.quantity, remaining);
+      if (take <= 0) continue;
+
+      await tx.inventoryLot.update({
+        where: { id: lot.id },
+        data: { quantity: { decrement: take } },
+      });
+
+      totalDeductedCost += Number(lot.unitCost) * take;
+      remaining -= take;
+    }
+  }
+
+  // 2. Deduct any remaining quantity using FIFO (oldest receivedAt first)
+  if (remaining > 0) {
+    const sourceLots = await tx.inventoryLot.findMany({
+      where: {
+        stockId: sourceStockId,
+        quantity: { gt: 0 },
+      },
+      orderBy: [{ receivedAt: "asc" }, { createdAt: "asc" }],
+    });
+
+    for (const lot of sourceLots) {
+      if (remaining <= 0) break;
+      const take = Math.min(remaining, lot.quantity);
+
+      await tx.inventoryLot.update({
+        where: { id: lot.id },
+        data: { quantity: { decrement: take } },
+      });
+
+      totalDeductedCost += Number(lot.unitCost) * take;
+      remaining -= take;
+    }
+  }
+
+  const totalCost = round2(totalDeductedCost);
+  const weightedUnitCost = quantity > 0 ? round2(totalCost / quantity) : null;
+
+  return { totalCost, weightedUnitCost };
+}
