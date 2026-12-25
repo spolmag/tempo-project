@@ -44,6 +44,7 @@ const MESSAGES = {
       "จำนวนรับสินค้าต้องอยู่ระหว่าง 1 ถึงจำนวนที่ได้รับอนุมัติโอน (หากไม่ได้รับสินค้าเลย กรุณาปฏิเสธหรือยกเลิกคำขอโอน)",
     DISCREPANCY_ACTION_REQUIRED:
       "กรุณาระบุการจัดการสินค้าส่วนต่างที่ได้รับไม่ครบ",
+    ADJUSTMENT_NOTE_REQUIRED: "กรุณาระบุเหตุผลในการปรับยอดหรือตัดจำหน่ายสินค้า",
   },
   en: {
     MISSING_BRANCH: "Please select a branch",
@@ -94,6 +95,7 @@ const MESSAGES = {
       "Received quantity must be between 1 and approved quantity (if 0 arrived, reject or cancel the request)",
     DISCREPANCY_ACTION_REQUIRED:
       "Please select how to handle the missing/shortage quantity",
+    ADJUSTMENT_NOTE_REQUIRED: "Please enter a reason for this stock adjustment",
   },
 };
 

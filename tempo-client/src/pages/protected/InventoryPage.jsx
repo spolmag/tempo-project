@@ -36,6 +36,7 @@ import ReceiveStockModal from "../../components/ReceiveStockModal.jsx";
 import MoveStockModal from "../../components/MoveStockModal.jsx";
 import RequestTransferModal from "../../components/RequestTransferModal.jsx";
 import ApproveTransferModal from "../../components/ApproveTransferModal.jsx";
+import AdjustStockModal from "../../components/AdjustStockModal.jsx";
 
 const TEXT = {
   th: {
@@ -137,6 +138,7 @@ const TEXT = {
     confirmRejectBtn: "ยืนยันไม่อนุมัติ",
     cancelLabel: "ยกเลิก",
     close: "ปิด",
+    adjustBtn: "⚖️ ปรับยอด",
   },
   en: {
     back: "⬅️ Back to dashboard",
@@ -238,6 +240,7 @@ const TEXT = {
     confirmRejectBtn: "Confirm Reject",
     cancelLabel: "Cancel",
     close: "Close",
+    adjustBtn: "⚖️ Adjust",
   },
 };
 
@@ -304,6 +307,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [approveTarget, setApproveTarget] = useState(null);
   const [completeTarget, setCompleteTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
+  const [adjustTarget, setAdjustTarget] = useState(null);
 
   // Debounce stock search
   useEffect(() => {
@@ -954,6 +958,15 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                               {t.moveBtn}
                             </button>
                           )}
+                          {user?.role === "ADMIN" && (
+                            <button
+                              type="button"
+                              onClick={() => setAdjustTarget(s)}
+                              className="px-3 py-1.5 rounded-lg text-xs text-red-300 border border-red-500/30 hover:bg-red-500/10 transition cursor-pointer"
+                            >
+                              {t.adjustBtn}
+                            </button>
+                          )}
                           {currentBranch &&
                             s.branchId !== currentBranch.id &&
                             s.availableQty > 0 && (
@@ -1306,7 +1319,9 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                           {stockPurposeLabel(m.fromPurpose, lang)})
                         </span>
                       ) : (
-                        <span className="text-slate-500">Supplier</span>
+                        <span className="text-slate-500">
+                          {m.type === "RECEIVE" ? "Supplier" : "-"}
+                        </span>
                       )}
                       <span className="mx-1.5 text-amber-400">➔</span>
                       {m.toZone ? (
@@ -1359,6 +1374,18 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         onClose={() => setMoveTarget(null)}
         onSuccess={() => {
           setMoveTarget(null);
+          triggerReload();
+        }}
+      />
+
+      {/* Modal 2.5: Admin Stock Adjustment / Write-Off */}
+
+      <AdjustStockModal
+        stock={adjustTarget}
+        lang={lang}
+        onClose={() => setAdjustTarget(null)}
+        onSuccess={() => {
+          setAdjustTarget(null);
           triggerReload();
         }}
       />
