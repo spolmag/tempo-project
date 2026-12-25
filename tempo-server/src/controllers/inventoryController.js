@@ -3,6 +3,7 @@ import {
   createReceiveLot,
   transferLotsFifo,
   assignSerialsToOldestLots,
+  deductLotsFifo,
 } from "../lib/fifoLots.js";
 
 const STOCK_PURPOSE = ["FOR_SALE", "EQUIPMENT"];
@@ -1069,6 +1070,340 @@ export async function registerSerialNumbers(req, res) {
     });
   } catch (err) {
     console.error("registerSerialNumbers error:", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// POST /api/inventory/adjust
+// ADMIN ONLY: Manual stock adjustment (DECREASE / Write-Off or INCREASE / Found Stock)
+export async function adjustStock(req, res) {
+  try {
+    // 1. Strict ADMIN-only permission check
+    if (req.user.role !== "ADMIN") {
+      return res.status(403).json({ code: "FORBIDDEN" });
+    }
+
+    const body = req.body ?? {};
+    const branchId = clean(body.branchId) || clean(req.headers["x-branch-id"]);
+    const zoneId = clean(body.zoneId);
+    const productId = clean(body.productId);
+    const purpose = clean(body.purpose);
+    const direction = clean(body.direction); // "DECEASE" | "INCREASE"
+    const note = clean(body.note);
+
+    if (
+      !branchId ||
+      !zoneId ||
+      !productId ||
+      !STOCK_PURPOSE.includes(purpose) ||
+      !["DECREASE", "INCREASE"].includes(direction)
+    ) {
+      return res.status(400).json({ code: "MISSING_FIELDS" });
+    }
+
+    // Mandatory audit reason for every manual adjustment
+    if (!note) {
+      return res.status(400).json({ code: "ADJUSTMENT_NOTE_REQUIRED" });
+    }
+
+    // 2. Verify branch, zone, and product
+    const branchCheck = await verifyBranchWriteAccess(req.user, branchId);
+    if (branchCheck.error) {
+      return res
+        .status(branchCheck.error.status)
+        .json({ code: branchCheck.error.code });
+    }
+
+    const [zone, product] = await Promise.all([
+      prisma.zone.findUnique({
+        where: { id: zoneId },
+        select: {
+          id: true,
+          branchId: true,
+          isGroup: true,
+          isActive: true,
+          _count: { select: { subZones: true } },
+        },
+      }),
+      prisma.product.findUnique({
+        where: { id: productId },
+        select: {
+          id: true,
+          isGroup: true,
+          isActive: true,
+          serialTracking: true,
+          costPrice: true,
+          _count: { select: { subProducts: true } },
+        },
+      }),
+    ]);
+
+    if (!zone || !zone.isActive || zone.branchId !== branchId) {
+      return res.status(400).json({ code: "ZONE_NOT_FOUND" });
+    }
+    if (zone.isGroup || zone._count.subZones > 0) {
+      return res.status(400).json({ code: "CANNOT_USE_GROUP_ZONE" });
+    }
+    if (!product || !product.isActive) {
+      return res.status(400).json({ code: "PRODUCT_NOT_FOUND" });
+    }
+    if (product.isGroup || product._count.subProducts > 0) {
+      return res.status(400).json({ code: "CANNOT_USE_GROUP_PRODUCT" });
+    }
+
+    // 3. Validate serial numbers & quantity
+    const { list: serialNumbers, hasDuplicates } = cleanSerialList(
+      body.serialNumbers,
+    );
+    if (hasDuplicates) {
+      return res.status(400).json({ code: "DUPLICATE_SERIAL_NUMBERS" });
+    }
+    for (const sn of serialNumbers) {
+      if (!SERIAL_REGEX.test(sn)) {
+        return res
+          .status(400)
+          .json({ code: "INVALID_SERIAL_NUMBER", serialNumber: sn });
+      }
+    }
+
+    const tracking = product.serialTracking;
+    let quantity = Number(body.quantity);
+
+    if (tracking === "ALWAYS") {
+      if (serialNumbers.length === 0) {
+        return res.status(400).json({ code: "SERIAL_NUMBERS_REQUIRED" });
+      }
+      quantity = serialNumbers.length;
+    } else if (tracking === "NONE") {
+      if (serialNumbers.length > 0) {
+        return res.status(400).json({ code: "SERIAL_NOT_ALLOWED_FOR_PRODUCT" });
+      }
+      if (!Number.isInteger(quantity) || quantity < 1) {
+        return res.status(400).json({ code: "INVALID_QUANTITY" });
+      }
+    } else {
+      // AT_SALE: serials optional, or bulk quantity
+      if (serialNumbers.length > 0) {
+        quantity = serialNumbers.length;
+      } else if (!Number.isInteger(quantity) || quantity < 1) {
+        return res.status(400).json({ code: "INVALID_QUANTITY" });
+      }
+    }
+
+    // =========================================================================
+    // CASE A: DECREASE (Write-Off / Damaged / Lost / Count down)
+    // =========================================================================
+    if (direction === "DECREASE") {
+      const stock = await prisma.inventoryStock.findUnique({
+        where: {
+          branchId_zoneId_productId_purpose: {
+            branchId,
+            zoneId,
+            productId,
+            purpose,
+          },
+        },
+      });
+
+      const availableQty = stock ? stock.quantity - stock.reservedQty : 0;
+      if (!stock || quantity > availableQty) {
+        return res.status(400).json({ code: "INSUFFICIENT_STOCK" });
+      }
+
+      if (serialNumbers.length > 0) {
+        const foundSerials = await prisma.inventorySerialItem.findMany({
+          where: {
+            productId,
+            serialNumber: { in: serialNumbers },
+          },
+        });
+        const foundMap = new Map(foundSerials.map((s) => [s.serialNumber, s]));
+
+        for (const sn of serialNumbers) {
+          const item = foundMap.get(sn);
+          if (
+            !item ||
+            item.status !== "IN_STOCK" ||
+            item.branchId !== branchId ||
+            item.zoneId !== zoneId ||
+            item.purpose !== purpose
+          ) {
+            return res.status(400).json({
+              code: "SERIAL_NOT_IN_SOURCE_ZONE",
+              serialNumber: sn,
+            });
+          }
+        }
+      } else if (tracking === "AT_SALE") {
+        // Prevent bulk Write-off from exceeding unregistered bulk units
+        const registeredCount = await prisma.inventorySerialItem.count({
+          where: {
+            branchId,
+            zoneId,
+            productId,
+            purpose,
+            status: "IN_STOCK",
+          },
+        });
+        const unregisteredQty = Math.max(0, stock.quantity - registeredCount);
+        if (quantity > unregisteredQty) {
+          return res.status(400).json({ code: "SERIAL_NUMBERS_REQUIRED" });
+        }
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const updatedStock = await tx.inventoryStock.update({
+          where: { id: stock.id },
+          data: { quantity: { decrement: quantity } },
+        });
+
+        if (serialNumbers.length > 0) {
+          await tx.inventorySerialItem.updateMany({
+            where: {
+              productId,
+              serialNumber: { in: serialNumbers },
+            },
+            data: {
+              status: "WRITTEN_OFF",
+              note,
+              updatedById: req.user.id,
+            },
+          });
+        }
+
+        const { weightedUnitCost } = await deductLotsFifo(tx, {
+          sourceStockId: stock.id,
+          productId,
+          quantity,
+          serialNumbers,
+        });
+
+        const movement = await tx.inventoryMovement.create({
+          data: {
+            type: "ADJUSTMENT",
+            productId,
+            quantity,
+            serialNumbers,
+            fromBranchId: branchId,
+            fromZoneId: zoneId,
+            fromPurpose: purpose,
+            unitCost: weightedUnitCost ?? product.costPrice,
+            note,
+            createdById: req.user.id,
+          },
+        });
+
+        return { stock: updatedStock, movement };
+      });
+
+      return res.json(result);
+    }
+
+    // =========================================================================
+    // CASE B: INCREASE (Found Stock / Count Up)
+    // =========================================================================
+    let unitCost = product.costPrice !== null ? Number(product.costPrice) : 0;
+    if (
+      body.unitCost !== undefined &&
+      body.unitCost !== null &&
+      body.unitCost !== ""
+    ) {
+      const parsedCost = Number(body.unitCost);
+      if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+        return res.status(400).json({ code: "INVALID_UNIT_COST" });
+      }
+      unitCost = Math.round(parsedCost * 100) / 100;
+    }
+
+    if (serialNumbers.length > 0) {
+      const existingSerials = await prisma.inventorySerialItem.findMany({
+        where: {
+          productId,
+          serialNumber: { in: serialNumbers },
+        },
+        select: { serialNumber: true },
+      });
+      if (existingSerials.length > 0) {
+        return res.status(409).json({
+          code: "SERIAL_NUMBER_ALREADY_EXISTS",
+          serialNumbers: existingSerials.map((s) => s.serialNumber),
+        });
+      }
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const updatedStock = await tx.inventoryStock.upsert({
+        where: {
+          branchId_zoneId_productId_purpose: {
+            branchId,
+            zoneId,
+            productId,
+            purpose,
+          },
+        },
+        create: {
+          branchId,
+          zoneId,
+          productId,
+          purpose,
+          quantity,
+        },
+        update: {
+          quantity: { increment: quantity },
+        },
+      });
+
+      const lot = await createReceiveLot(tx, {
+        stockId: updatedStock.id,
+        branchId,
+        zoneId,
+        productId,
+        purpose,
+        lotCode: "ADJ-IN",
+        unitCost,
+        quantity,
+      });
+
+      if (serialNumbers.length > 0) {
+        await tx.inventorySerialItem.createMany({
+          data: serialNumbers.map((sn) => ({
+            productId,
+            serialNumber: sn,
+            status: "IN_STOCK",
+            purpose,
+            branchId,
+            zoneId,
+            lotId: lot.id,
+            unitCost,
+            note,
+            createdById: req.user.id,
+            updatedById: req.user.id,
+          })),
+        });
+      }
+
+      const movement = await tx.inventoryMovement.create({
+        data: {
+          type: "ADJUSTMENT",
+          productId,
+          quantity,
+          serialNumbers,
+          toBranchId: branchId,
+          toZoneId: zoneId,
+          toPurpose: purpose,
+          unitCost,
+          referenceCode: "ADJ-IN",
+          note,
+          createdById: req.user.id,
+        },
+      });
+
+      return { stock: updatedStock, lot, movement };
+    });
+
+    return res.status(201).json(result);
+  } catch (err) {
+    console.error("adjustStock error :", err);
     res.status(500).json({ code: "SERVER_ERROR" });
   }
 }

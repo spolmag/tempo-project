@@ -8,6 +8,7 @@ import {
   receiveStock,
   moveStockInBranch,
   registerSerialNumbers,
+  adjustStock,
 } from "../controllers/inventoryController.js";
 import {
   getTransferSummary,
@@ -30,6 +31,7 @@ router.get("/movements", listInventoryMovements);
 
 router.post("/receive", receiveStock);
 router.post("/move", moveStockInBranch);
+router.post("/adjust", adjustStock);
 router.post("/serials/register", registerSerialNumbers);
 
 // Inter-Branch Stock transfers
