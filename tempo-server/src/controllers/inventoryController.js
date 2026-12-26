@@ -238,6 +238,7 @@ export async function listInventoryStocks(req, res) {
             costPrice: true,
             sellingPrice: true,
             isVat: true,
+            minStockQty: true,
           },
         },
         lots: {
@@ -255,7 +256,27 @@ export async function listInventoryStocks(req, res) {
       },
     });
 
-    const stocks = rawStocks.map((s) => {
+    // Calculate total FOR_SALE available qty per (branchId, productId) across ALL zones
+    const branchTotals = await prisma.inventoryStock.groupBy({
+      by: ["branchId", "productId"],
+      where: {
+        purpose: "FOR_SALE",
+        quantity: { gt: 0 },
+        ...(branchId ? { branchId } : {}),
+      },
+      _sum: { quantity: true, reservedQty: true },
+    });
+
+    const branchForSaleMap = new Map();
+    for (const row of branchTotals) {
+      const avail = Math.max(
+        0,
+        (row._sum.quantity ?? 0) - (row._sum.reservedQty ?? 0),
+      );
+      branchForSaleMap.set(`${row.branchId}:${row.productId}`, avail);
+    }
+
+    let stocks = rawStocks.map((s) => {
       const lots = (s.lots ?? []).map((l) => ({
         ...l,
         unitCost: Number(l.unitCost),
@@ -269,9 +290,22 @@ export async function listInventoryStocks(req, res) {
           ? Math.round((totalCost / s.quantity) * 100) / 100
           : null;
 
+      const branchAvailableQty =
+        branchForSaleMap.get(`${s.branchId}:${s.productId}`) ?? 0;
+      const minQty = s.product.minStockQty;
+      const isLowStock = Boolean(
+        s.purpose === "FOR_SALE" &&
+        minQty !== null &&
+        minQty !== undefined &&
+        minQty > 0 &&
+        branchAvailableQty <= minQty,
+      );
+
       return {
         ...s,
         availableQty: Math.max(0, s.quantity - s.reservedQty),
+        branchAvailableQty,
+        isLowStock,
         lots,
         totalCost,
         avgUnitCost,
@@ -283,7 +317,39 @@ export async function listInventoryStocks(req, res) {
       };
     });
 
-    res.json({ stocks });
+    if (req.query.lowStockOnly === "true") {
+      stocks = stocks.filter((s) => s.isLowStock);
+    }
+
+    // when viewing a specify branch, also flag active products with minStockQty > 0 thet hit 0 FOR_SALE stock
+    let outOfStockProducts = [];
+    if (branchId && purpose !== "EQUIPMENT") {
+      const trackedProducts = await prisma.product.findMany({
+        where: {
+          isActive: true,
+          isGroup: false,
+          minStockQty: { gt: 0 },
+          ...(category ? { category } : {}),
+        },
+        orderBy: { code: "asc" },
+        select: {
+          id: true,
+          code: true,
+          brand: true,
+          nameTh: true,
+          nameEn: true,
+          unitTh: true,
+          unitEn: true,
+          minStockQty: true,
+        },
+      });
+
+      outOfStockProducts = trackedProducts.filter(
+        (p) => (branchForSaleMap.get(`${branchId}:${p.id}`) ?? 0) === 0,
+      );
+    }
+
+    res.json({ stocks, outOfStockProducts });
   } catch (err) {
     console.error("listInventoryStock error :", err);
     res.status(500).json({ code: "SERVER_ERROR" });

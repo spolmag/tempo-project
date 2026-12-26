@@ -27,6 +27,7 @@ const EMPTY = {
   sellingPrice: "",
   isVat: false,
   isHighlighted: false,
+  minStockQty: "",
   sortOrder: "",
 };
 
@@ -90,6 +91,9 @@ const TEXT = {
       "แสดงเรียงลำดับตามตัวเลขน้อยไปมาก (ค่าเริ่มต้น 999 หากไม่ระบุ)",
     cancel: "ยกเลิก",
     saving: "กำลังบันทึก...",
+    minStockQty: "จำนวนแจ้งเตือนสต็อกต่ำ",
+    minStockQtyHint:
+      "แจ้งเตือนสต็อกต่ำเมื่อสต็อกสินค้าขายต่ำกว่าหรือเท่ากับจำนวนนี้ (ไม่บังคับ)",
   },
   en: {
     modeLabel: "Entry Type",
@@ -148,6 +152,9 @@ const TEXT = {
     sortOrderHint: "Lower numbers appear first (defaults to 999 if blank)",
     cancel: "Cancel",
     saving: "Saving...",
+    minStockQty: "Low-Stock Alert Threshold",
+    minStockQtyHint:
+      "Highlights stock in red when branch FOR_SALE qty ≤ this number (optional)",
   },
 };
 
@@ -364,6 +371,10 @@ export default function ProductForm({
       costPrice: isGroup ? null : toNullableDecimal(values.costPrice),
       sellingPrice: isGroup ? null : toNullableDecimal(values.sellingPrice),
       isVat: isGroup ? false : Boolean(values.isVat),
+      minStockQty:
+        !isGroup && values.minStockQty !== "" && values.minStockQty !== null
+          ? Number(values.minStockQty)
+          : null,
       isHighlighted: Boolean(values.isHighlighted),
       sortOrder: values.sortOrder !== "" ? Number(values.sortOrder) : 999,
     });
@@ -601,6 +612,7 @@ export default function ProductForm({
                   className={inputClass}
                 />
               </Field>
+
               {values.isVat && sellingBreakdown && (
                 <p className="text-xs text-emerald-300 mt-1.5">
                   {t.vatAmountLabel} {vatRate}%:{" "}
@@ -615,18 +627,33 @@ export default function ProductForm({
           </div>
 
           <div className="pt-1">
-            <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+            <Field label={t.minStockQty} hint={t.minStockQtyHint}>
               <input
-                type="checkbox"
-                name="isVat"
-                checked={values.isVat}
+                type="number"
+                min="0"
+                step="1"
+                name="minStockQty"
+                placeholder="e.g. 5"
+                value={values.minStockQty}
                 onChange={setField}
-                className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-400 focus:ring-amber-400"
+                className={inputClass}
               />
-              <span className="text-sm font-medium text-slate-200">
-                🧾 {t.isVat} ({vatRate}%)
-              </span>
-            </label>
+            </Field>
+
+            <div className="pt-2 sm:pt-7">
+              <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="isVat"
+                  checked={values.isVat}
+                  onChange={setField}
+                  className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-400 focus:ring-amber-400"
+                />
+                <span className="text-sm font-medium text-slate-200">
+                  🧾 {t.isVat} ({vatRate}%)
+                </span>
+              </label>
+            </div>
           </div>
         </Section>
       )}

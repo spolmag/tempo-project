@@ -13,6 +13,7 @@ export function fetchInventoryStocks({
   category = "",
   purpose = "",
   search = "",
+  lowStockOnly = false,
 } = {}) {
   const params = new URLSearchParams();
   if (branchId) params.set("branchId", branchId);
@@ -20,6 +21,7 @@ export function fetchInventoryStocks({
   if (category) params.set("category", category);
   if (purpose) params.set("purpose", purpose);
   if (search) params.set("search", search);
+  if (lowStockOnly) params.set("lowStockOnly", "true");
 
   const qs = params.toString();
   return apiFetch(`/api/inventory/stocks${qs ? `?${qs}` : ""}`);

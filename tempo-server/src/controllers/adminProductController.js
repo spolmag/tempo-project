@@ -28,6 +28,7 @@ const PRODUCT_SELECT = {
   isVat: true,
   isHighlighted: true,
   sortOrder: true,
+  minStockQty: true,
   isActive: true,
   createdAt: true,
   updatedAt: true,
@@ -229,6 +230,17 @@ function readProductInput(body, { partial = false } = {}) {
     data.sortOrder = res.value;
   }
 
+  if (!partial || has("minStockQty")) {
+    const res = parseOptionInt(
+      body.minStockQty,
+      0,
+      "INVALID_MIN_STOCK_QTY",
+      null,
+    );
+    if (res.error) return res;
+    data.minStockQty = res.value;
+  }
+
   // If this is a Category Group folder, clear item-specific fields
   if (data.isGroup === true) {
     data.barcode = null;
@@ -239,6 +251,7 @@ function readProductInput(body, { partial = false } = {}) {
     data.costPrice = null;
     data.sellingPrice = null;
     data.isVat = false;
+    data.minStockQty = null;
   }
 
   return { data };

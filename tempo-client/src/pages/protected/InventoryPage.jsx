@@ -152,6 +152,11 @@ const TEXT = {
     colCostWarranty: "ราคาทุน / การรับประกัน",
     colSerialNote: "หมายเหตุ / อัพเดทล่าสุด",
     warrantyUntil: "ระยะเวลารับประกัน",
+    lowStockOnlyBtn: "⚠️ จำนวนสต็อกต่ำ",
+    lowStockBadge: "จำนวนสต็อกต่ำ",
+    branchTotalShort: "ยอดรวมสาขา",
+    outOfStockTitle: "สินค้าหมดสต็อก (0) ที่ตั้งค่าแจ้งเตือนไว้สำหรับสาขานี้",
+    minShort: "ขั้นต่ำ",
   },
   en: {
     back: "⬅️ Back to dashboard",
@@ -266,6 +271,11 @@ const TEXT = {
     colCostWarranty: "Unit Cost / Warranty",
     colSerialNote: "Note / Updated",
     warrantyUntil: "Warranty",
+    lowStockOnlyBtn: "⚠️ Low Stock",
+    lowStockBadge: "Low Stock",
+    branchTotalShort: "Branch total",
+    outOfStockTitle: "Out-of-Stock (0) Tracked Products in This Branch",
+    minShort: "Min",
   },
 };
 
@@ -296,6 +306,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     category: "",
     purpose: "",
     search: "",
+    lowStockOnly: false,
   });
 
   // Transfer tab search & filters
@@ -321,6 +332,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [serialItems, setSerialItems] = useState([]);
 
   const [stocks, setStocks] = useState([]);
+  const [outOfStockProducts, setOutOfStockProducts] = useState([]);
   const [transfers, setTransfers] = useState([]);
   const [movements, setMovements] = useState([]);
   const [activeTransferCount, setActiveTransferCount] = useState(0);
@@ -432,6 +444,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
             category: filters.category,
             purpose: filters.purpose,
             search: filters.search,
+            lowStockOnly: filters.lowStockOnly,
           })
         : tab === "transfers"
           ? fetchTransferRequests({
@@ -458,6 +471,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         if (cancelled) return;
         if (tab === "stocks") {
           setStocks(data.stocks ?? []);
+          setOutOfStockProducts(data.outOfStockProducts ?? []);
         } else if (tab === "transfers") {
           setTransfers(data.transfers ?? []);
         } else if (tab === "serials") {
@@ -759,6 +773,19 @@ export default function InventoryPage({ lang, user, currentBranch }) {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() =>
+              updateFilters({ lowStockOnly: !filters.lowStockOnly })
+            }
+            className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+              filters.lowStockOnly
+                ? "border-red-500/60 bg-red-500/15 text-red-300"
+                : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            {t.lowStockOnlyBtn}
+          </button>
         </div>
       )}
 
@@ -910,6 +937,31 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         </div>
       )}
 
+      {/* Out-of-Stock (0 qty) Alert Banner for tracked Products */}
+      {tab === "stocks" && !loading && outOfStockProducts.length > 0 && (
+        <div className="mb-5 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3.5">
+          <p className="text-xs font-bold text-red-300 mb-2">
+            🚨 {t.outOfStockTitle} ({outOfStockProducts.length})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {outOfStockProducts.map((p) => (
+              <span
+                key={p.id}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-slate-950/30 px-2.5 py-1 text-xs text-red-200"
+              >
+                <span className="font-mono font-bold text-amber-300">
+                  {p.code}
+                </span>
+                <span>{productName(p, lang)}</span>
+                <span className="text-[10px] text-red-300/80">
+                  (0 / {t.minShort} {p.minStockQty})
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm rounded-xl px-4 py-3 mb-4">
           {error}
@@ -960,7 +1012,11 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                   return (
                     <tr
                       key={s.id}
-                      className="border-b border-slate-800/60 last:border-0"
+                      className={`border-b border-slate-800/60 last:border-0 transition ${
+                        s.isLowStock
+                          ? "bg-red-500/10 hover:bg-red-500/15"
+                          : "hover:bg-slate-800/30 "
+                      }`}
                     >
                       <td className="px-5 py-4 whitespace-nowrap">
                         <p className="text-xs font-mono font-bold text-amber-400">
@@ -1023,6 +1079,14 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                         {s.reservedQty > 0 && (
                           <p className="text-[11px] text-amber-400 mt-0.5">
                             ({t.reservedLabel}: {s.reservedQty} / {s.quantity})
+                          </p>
+                        )}
+                        {s.isLowStock && (
+                          <p className="mt-1">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-red-500/20 border border-red500/40 px-1.5 py-0.5 text-[10PX] font-bold text-red-300">
+                              ⚠️ {t.lowStockBadge} ({t.branchTotalShort}:{" "}
+                              {s.branchAvailableQty}/{s.product.minStockQty})
+                            </span>
                           </p>
                         )}
                       </td>

@@ -214,6 +214,7 @@ model Product {
   isVat               Boolean @default(false)
   isHighlighted       Boolean @default(false)
   sortOrder           Int @default(999)
+  minStockQty         Int?
   isActive            Boolean @default(true)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt

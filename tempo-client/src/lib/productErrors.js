@@ -22,6 +22,8 @@ const MESSAGES = {
     FORBIDDEN: "คุณไม่มีสิทธิ์ทำรายการนี้",
     NETWORK_ERROR: "เกิดปัญหาในการเชื่อมต่อกับเซิร์ฟเวอร์",
     SERVER_ERROR: "เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง",
+    INVALID_MIN_STOCK_QTY:
+      "จำนวนแจ้งเตือนสต็อกต่ำ ระบุเป็นตัวเลขตั้งแต่ 0 ขึ้นไป",
   },
   en: {
     MISSING_FIELDS:
@@ -46,6 +48,8 @@ const MESSAGES = {
     FORBIDDEN: "You do not have permission to perform this action",
     NETWORK_ERROR: "Cannot reach the server",
     SERVER_ERROR: "Something went wrong, please try again",
+    INVALID_MIN_STOCK_QTY:
+      "Minimum stock threshold must be a whole number of 0 or more",
   },
 };
 
