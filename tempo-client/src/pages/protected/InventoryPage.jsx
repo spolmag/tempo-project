@@ -139,6 +139,7 @@ const TEXT = {
     cancelLabel: "ยกเลิก",
     close: "ปิด",
     adjustBtn: "⚖️ ปรับยอด",
+    headerAdjustBtn: "⚖️ ปรับเพิ่มสต๊อก",
   },
   en: {
     back: "⬅️ Back to dashboard",
@@ -241,6 +242,7 @@ const TEXT = {
     cancelLabel: "Cancel",
     close: "Close",
     adjustBtn: "⚖️ Adjust",
+    headerAdjustBtn: "⚖️ Adjust / Add Stock",
   },
 };
 
@@ -308,6 +310,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [completeTarget, setCompleteTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
   const [adjustTarget, setAdjustTarget] = useState(null);
+  const [adjustOpen, setAdjustOpen] = useState(false);
 
   // Debounce stock search
   useEffect(() => {
@@ -545,6 +548,15 @@ export default function InventoryPage({ lang, user, currentBranch }) {
               className="px-5 py-2.5 rounded-full text-xs font-bold tracking-wider uppercase text-slate-950 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 transition cursor-pointer"
             >
               {t.receiveBtn}
+            </button>
+          )}
+          {user?.role === "ADMIN" && selectedBranchId && (
+            <button
+              type="button"
+              onClick={() => setAdjustOpen(true)}
+              className="px-4 py-2.5 rounded-full text-xs font-bold tracking-wider uppercase text-amber-300 border border-amber-500/40 hover:bg-amber-500/10 transition cursor-pointer"
+            >
+              {t.headerAdjustBtn}
             </button>
           )}
         </div>
@@ -1379,13 +1391,20 @@ export default function InventoryPage({ lang, user, currentBranch }) {
       />
 
       {/* Modal 2.5: Admin Stock Adjustment / Write-Off */}
-
       <AdjustStockModal
+        open={adjustOpen}
         stock={adjustTarget}
+        branch={selectedBranch}
+        zones={zones}
+        products={products}
         lang={lang}
-        onClose={() => setAdjustTarget(null)}
+        onClose={() => {
+          setAdjustTarget(null);
+          setAdjustOpen(false);
+        }}
         onSuccess={() => {
           setAdjustTarget(null);
+          setAdjustOpen(false);
           triggerReload();
         }}
       />

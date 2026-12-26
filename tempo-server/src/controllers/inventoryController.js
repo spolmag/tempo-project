@@ -1315,20 +1315,34 @@ export async function adjustStock(req, res) {
       unitCost = Math.round(parsedCost * 100) / 100;
     }
 
+    // Check existing serial:
+    // - IN_STOCK / IN_TRANSIT / SOLD -> still BLOCK (409)
+    // - WRITTEN_OFF -> allow Admin to RESTORE back to IN_STOCK
+    let serialsToRestore = [];
+    let serialsToCreate = [...serialNumbers];
+
     if (serialNumbers.length > 0) {
       const existingSerials = await prisma.inventorySerialItem.findMany({
         where: {
           productId,
           serialNumber: { in: serialNumbers },
         },
-        select: { serialNumber: true },
+        select: { serialNumber: true, status: true },
       });
-      if (existingSerials.length > 0) {
+
+      const blockedSerials = existingSerials.filter(
+        (s) => s.status !== "WRITTEN_OFF",
+      );
+      if (blockedSerials.length > 0) {
         return res.status(409).json({
           code: "SERIAL_NUMBER_ALREADY_EXISTS",
-          serialNumbers: existingSerials.map((s) => s.serialNumber),
+          serialNumbers: blockedSerials.map((s) => s.serialNumber),
         });
       }
+
+      const restoreSet = new Set(existingSerials.map((s) => s.serialNumber));
+      serialsToRestore = serialNumbers.filter((sn) => restoreSet.has(sn));
+      serialsToCreate = serialNumbers.filter((sn) => !restoreSet.has(sn));
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -1364,9 +1378,27 @@ export async function adjustStock(req, res) {
         quantity,
       });
 
-      if (serialNumbers.length > 0) {
+      if (serialsToRestore.length > 0) {
+        await tx.inventorySerialItem.updateMany({
+          where: {
+            productId,
+            serialNumber: { in: serialsToRestore },
+          },
+          data: {
+            status: "IN_STOCK",
+            purpose,
+            branchId,
+            zoneId,
+            lotId: lot.id,
+            unitCost,
+            note,
+            updatedById: req.user.id,
+          },
+        });
+      }
+      if (serialsToCreate.length > 0) {
         await tx.inventorySerialItem.createMany({
-          data: serialNumbers.map((sn) => ({
+          data: serialsToCreate.map((sn) => ({
             productId,
             serialNumber: sn,
             status: "IN_STOCK",
