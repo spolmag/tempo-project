@@ -7,6 +7,7 @@ import {
 } from "../lib/fifoLots.js";
 
 const STOCK_PURPOSE = ["FOR_SALE", "EQUIPMENT"];
+const SERIAL_STATUSES = ["IN_STOCK", "IN_TRANSIT", "SOLD", "WRITTEN_OFF"];
 const SERIAL_REGEX = /^[A-Za-z0-9._/-]{2,60}$/;
 
 function clean(value) {
@@ -289,7 +290,7 @@ export async function listInventoryStocks(req, res) {
   }
 }
 
-// GET /api/inventory/serials?branchId=&zoneId=&productId=&purpose=&status=
+// GET /api/inventory/serials?branchId=&zoneId=&productId=&purpose=&status=&search=&limit=
 export async function listSerialItems(req, res) {
   try {
     const {
@@ -299,17 +300,51 @@ export async function listSerialItems(req, res) {
       purpose,
       status = "IN_STOCK",
     } = req.query;
+    const q = clean(req.query.search);
+    const limit = Math.min(Number(req.query.limit) || 100, 200);
 
-    const where = {};
-    if (branchId) where.branchId = branchId;
-    if (zoneId) where.zoneId = zoneId;
-    if (productId) where.productId = productId;
-    if (purpose && STOCK_PURPOSE.includes(purpose)) where.purpose = purpose;
-    if (status) where.status = status;
+    const andConditions = [];
+    if (branchId) andConditions.push({ branchId });
+    if (zoneId) andConditions.push({ zoneId });
+    if (productId) andConditions.push({ productId });
+    if (purpose && STOCK_PURPOSE.includes(purpose)) {
+      andConditions.push({ purpose });
+    }
+    if (status && status !== "ALL" && SERIAL_STATUSES.includes(status)) {
+      andConditions.push({ status });
+    }
+
+    if (q) {
+      andConditions.push({
+        OR: [
+          { serialNumber: { contains: q, mode: "insensitive" } },
+          { note: { contains: q, mode: "insensitive" } },
+          {
+            lot: {
+              lotCode: { contains: q, mode: "insensitive" },
+            },
+          },
+          {
+            product: {
+              OR: [
+                { code: { contains: q, mode: "insensitive" } },
+                { barcode: { contains: q, mode: "insensitive" } },
+                { brand: { contains: q, mode: "insensitive" } },
+                { nameTh: { contains: q, mode: "insensitive" } },
+                { nameEn: { contains: q, mode: "insensitive" } },
+              ],
+            },
+          },
+        ],
+      });
+    }
+
+    const where = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const rawSerials = await prisma.inventorySerialItem.findMany({
       where,
-      orderBy: { serialNumber: "asc" },
+      take: limit,
+      orderBy: [{ updatedAt: "desc" }, { serialNumber: "asc" }],
       select: {
         id: true,
         productId: true,
@@ -320,8 +355,11 @@ export async function listSerialItems(req, res) {
         zoneId: true,
         lotId: true,
         unitCost: true,
+        soldAt: true,
+        warrantyExpAt: true,
         note: true,
         createdAt: true,
+        updatedAt: true,
         product: {
           select: {
             id: true,
@@ -331,8 +369,14 @@ export async function listSerialItems(req, res) {
             brand: true,
           },
         },
+        branch: {
+          select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
         zone: {
           select: { id: true, code: true, nameTh: true, nameEn: true },
+        },
+        lot: {
+          select: { id: true, lotCode: true, receivedAt: true },
         },
       },
     });

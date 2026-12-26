@@ -28,6 +28,7 @@ import {
   productName,
   productUnit,
   formatDecimalBaht,
+  SERIAL_ITEM_STATUSES,
 } from "../../lib/userLabels.js";
 import { buildTreeList, isZoneGroup } from "../../lib/tree.js";
 import { inventoryErrorMessage } from "../../lib/inventoryErrors.js";
@@ -140,6 +141,17 @@ const TEXT = {
     close: "ปิด",
     adjustBtn: "⚖️ ปรับยอด",
     headerAdjustBtn: "⚖️ ปรับเพิ่มสต๊อก",
+    tabSerials: "🏷️ ค้นหา S/N",
+    allSerialStatuses: "ทุกสถานะ S/N",
+    serialSearchPlaceholder:
+      "สแกนหรือพิมพ์หมายเลขเครื่อง, รหัสสินค้า, ยี่ห้อ, เลข PO",
+    emptySerials: "ไม่พบหมายเลขเครื่องที่ตรงกับเงื่อนไข",
+    colSerialNo: "หมายเลขเครื่อง / ล็อต",
+    colLocation: "สาขา / โซน / ประภท",
+    colSerialStatus: "สถานะ",
+    colCostWarranty: "ราคาทุน / การรับประกัน",
+    colSerialNote: "หมายเหตุ / อัพเดทล่าสุด",
+    warrantyUntil: "ระยะเวลารับประกัน",
   },
   en: {
     back: "⬅️ Back to dashboard",
@@ -243,13 +255,24 @@ const TEXT = {
     close: "Close",
     adjustBtn: "⚖️ Adjust",
     headerAdjustBtn: "⚖️ Adjust / Add Stock",
+    tabSerials: "🏷️ S/N Lookup",
+    allSerialStatuses: "All S/N statuses",
+    serialSearchPlaceholder:
+      "Scan or type Serial Number, product code, brand, or PO ref...",
+    emptySerials: "No serial numbers found matching your filters",
+    colSerialNo: "Serial No. / Lot",
+    colLocation: "Branch / Zone / Purpose",
+    colSerialStatus: "Status",
+    colCostWarranty: "Unit Cost / Warranty",
+    colSerialNote: "Note / Updated",
+    warrantyUntil: "Warranty",
   },
 };
 
 const selectClass =
   "bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500/60";
 
-const VALID_TABS = ["stocks", "transfers", "movements"];
+const VALID_TABS = ["stocks", "transfers", "movements", "serials"];
 
 export default function InventoryPage({ lang, user, currentBranch }) {
   const t = TEXT[lang] ?? TEXT.th;
@@ -288,6 +311,14 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [movementFilters, setMovementFilters] = useState({
     search: "",
   });
+
+  // Serials tab search & filters
+  const [serialSearch, setSerialSearch] = useState("");
+  const [serialFilters, setSerialFilters] = useState({
+    status: "",
+    search: "",
+  });
+  const [serialItems, setSerialItems] = useState([]);
 
   const [stocks, setStocks] = useState([]);
   const [transfers, setTransfers] = useState([]);
@@ -345,6 +376,17 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     return () => clearTimeout(timer);
   }, [movementSearch, movementFilters.search]);
 
+  // Debounce serial search
+  useEffect(() => {
+    const q = serialSearch.trim();
+    if (q === serialFilters.search) return;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setSerialFilters((f) => ({ ...f, search: q }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [serialSearch, serialFilters.search]);
+
   // Load red badge count (PENDING_APPROVAL + APPROVED) on mount, tab switch, or reload
   useEffect(() => {
     let cancelled = false;
@@ -398,11 +440,18 @@ export default function InventoryPage({ lang, user, currentBranch }) {
               direction: transferFilters.direction,
               search: transferFilters.search,
             })
-          : fetchInventoryMovements({
-              branchId: selectedBranchId,
-              search: movementFilters.search,
-              limit: 80,
-            });
+          : tab === "serials"
+            ? fetchSerialItems({
+                branchId: selectedBranchId,
+                status: serialFilters.status || "ALL",
+                search: serialFilters.search,
+                limit: 100,
+              })
+            : fetchInventoryMovements({
+                branchId: selectedBranchId,
+                search: movementFilters.search,
+                limit: 80,
+              });
 
     request
       .then((data) => {
@@ -411,6 +460,8 @@ export default function InventoryPage({ lang, user, currentBranch }) {
           setStocks(data.stocks ?? []);
         } else if (tab === "transfers") {
           setTransfers(data.transfers ?? []);
+        } else if (tab === "serials") {
+          setSerialItems(data.serialItems ?? []);
         } else {
           setMovements(data.movements ?? []);
         }
@@ -432,6 +483,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     filters,
     transferFilters,
     movementFilters,
+    serialFilters,
     reloadKey,
     lang,
   ]);
@@ -482,6 +534,11 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   function updateTransferFilters(patch) {
     setLoading(true);
     setTransferFilters((f) => ({ ...f, ...patch }));
+  }
+
+  function updateSerialFilters(patch) {
+    setLoading(true);
+    setSerialFilters((f) => ({ ...f, ...patch }));
   }
 
   function handleTabChange(nextTab) {
@@ -606,6 +663,17 @@ export default function InventoryPage({ lang, user, currentBranch }) {
             }`}
           >
             {t.tabMovements}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange("serials")}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              tab === "serials"
+                ? "bg-amber-400 text-slate-950"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            {t.tabSerials}
           </button>
         </div>
 
@@ -802,6 +870,43 @@ export default function InventoryPage({ lang, user, currentBranch }) {
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Serials Tab Global S/N Search + Status Filter */}
+      {tab === "serials" && (
+        <div className="flex flex-wrap gap-3 mb-6">
+          <div className="relative flex-1 min-w-60">
+            <input
+              value={serialSearch}
+              onChange={(e) => setSerialSearch(e.target.value)}
+              placeholder={t.serialSearchPlaceholder}
+              className={`${selectClass} w-full pr-10`}
+            />
+            {serialSearch && (
+              <button
+                onClick={() => setSerialSearch("")}
+                type="button"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/40 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                title="Clear search"
+              >
+                X
+              </button>
+            )}
+          </div>
+
+          <select
+            value={serialFilters.status}
+            onChange={(e) => updateSerialFilters({ status: e.target.value })}
+            className={selectClass}
+          >
+            <option value="">{t.allSerialStatuses}</option>
+            {SERIAL_ITEM_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {serialItemStatusLabel(st, lang)}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 
@@ -1260,6 +1365,130 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                     </tr>
                   );
                 })
+              )}
+            </tbody>
+          </table>
+        ) : tab === "serials" ? (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[11px] tracking-wider text-slate-500 uppercase border-b border-slate-800">
+                <th className="px-5 py-3 font-semibold">{t.colSerialNo}</th>
+                <th className="px-5 py-3 font-semibold">{t.colProduct}</th>
+                <th className="px-5 py-3 font-semibold">{t.colLocation}</th>
+                <th className="px-5 py-3 font-semibold">{t.colSerialStatus}</th>
+                <th className="px-5 py-3 font-semibold">{t.colCostWarranty}</th>
+                <th className="px-5 py-3 font-semibold">{t.colSerialNote}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-5 py-10 text-center text-slate-500"
+                  >
+                    {t.loading}
+                  </td>
+                </tr>
+              ) : serialItems.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-5 py-10 text-center text-slate-500"
+                  >
+                    {t.emptySerials}
+                  </td>
+                </tr>
+              ) : (
+                serialItems.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="border-b border-slate-800/60 last:border-0"
+                  >
+                    <td className="px-5 py-4 whitespace-nowrap">
+                      <p className="font-mono text-xs font-bold text-amber-400">
+                        🏷️ {item.serialNumber}
+                      </p>
+                      {item.lot?.lotCode && (
+                        <p className="font-mono text-[11px] text-slate-500 mt-0.5">
+                          PO: {item.lot.lotCode}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs text-amber-300">
+                          {item.product.code}
+                        </span>
+                        <p className="font-semibold text-slate-100">
+                          {productName(item.product, lang)}
+                        </p>
+                        {item.product.brand && (
+                          <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300 border border-slate-700">
+                            {item.product.brand}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="px-5 py-4 text-xs whitespace-nowrap">
+                      {item.branch ? (
+                        <p className="font-mono text-slate-200">
+                          {item.branch.code}
+                          {item.zone ? `/${item.zone.code}` : ""}
+                        </p>
+                      ) : (
+                        <span className="text-slate-500">-</span>
+                      )}
+                      {item.zone && (
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {zoneName(item.zone, lang)} •{" "}
+                          {stockPurposeLabel(item.purpose, lang)}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="px-5 py-4 whitespace-nowrap">
+                      <span
+                        className={`inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full ${
+                          item.status === "IN_STOCK"
+                            ? "bg-emerald-500/10 text-emerald-300"
+                            : item.status === "IN_TRANSIT"
+                              ? "bg-sky-500/10 text-sky-300"
+                              : item.status === "SOLD"
+                                ? "bg-purple-500/10 text-purple-300"
+                                : "bg-red-500/10 text-red-300"
+                        }`}
+                      >
+                        {serialItemStatusLabel(item.status, lang)}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4 text-xs whitespace-nowrap">
+                      <p className="text-slate-200 font-medium">
+                        {item.unitCost !== null
+                          ? `${formatDecimalBaht(item.unitCost)} ฿`
+                          : "-"}
+                      </p>
+                      {item.warrantyExpAt && (
+                        <p className="text-[11px] text-emerald-300/80 mt-0.5">
+                          {t.warrantyUntil}:{" "}
+                          {formatDateTime(item.warrantyExpAt, lang)}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="px-5 py-4 text-xs text-slate-400">
+                      {item.note && (
+                        <p className="text-slate-300">{item.note}</p>
+                      )}
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {formatDateTime(item.updatedAt, lang)}
+                      </p>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>

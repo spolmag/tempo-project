@@ -298,6 +298,13 @@ export function movementTypeLabel(type, lang = "th") {
   return MOVEMENT_TYPE_LABELS[lang]?.[type] ?? type;
 }
 
+export const SERIAL_ITEM_STATUSES = [
+  "IN_STOCK",
+  "IN_TRANSIT",
+  "SOLD",
+  "WRITTEN_OFF",
+];
+
 export const SERIAL_ITEM_STATUS_LABELS = {
   th: {
     IN_STOCK: "อยู่ในคลัง",

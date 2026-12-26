@@ -31,6 +31,8 @@ export function fetchSerialItems({
   productId = "",
   purpose = "",
   status = "IN_STOCK",
+  search = "",
+  limit = 100,
 } = {}) {
   const params = new URLSearchParams();
   if (branchId) params.set("branchId", branchId);
@@ -38,6 +40,8 @@ export function fetchSerialItems({
   if (productId) params.set("productId", productId);
   if (purpose) params.set("purpose", purpose);
   if (status) params.set("status", status);
+  if (search) params.set("search", search);
+  if (limit) params.set("limit", limit);
 
   const qs = params.toString();
   return apiFetch(`/api/inventory/serials${qs ? `?${qs}` : ""}`);
