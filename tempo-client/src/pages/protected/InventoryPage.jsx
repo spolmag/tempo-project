@@ -30,6 +30,7 @@ import {
   formatDecimalBaht,
   SERIAL_ITEM_STATUSES,
 } from "../../lib/userLabels.js";
+import { downloadCsv, csvDateStamp } from "../../lib/csv.js";
 import { buildTreeList, isZoneGroup } from "../../lib/tree.js";
 import { inventoryErrorMessage } from "../../lib/inventoryErrors.js";
 import { formatDateTime } from "../../lib/date.js";
@@ -157,6 +158,7 @@ const TEXT = {
     branchTotalShort: "ยอดรวมสาขา",
     outOfStockTitle: "สินค้าหมดสต็อก (0) ที่ตั้งค่าแจ้งเตือนไว้สำหรับสาขานี้",
     minShort: "ขั้นต่ำ",
+    exportCsvBtn: "📥 ส่งออก CSV",
   },
   en: {
     back: "⬅️ Back to dashboard",
@@ -276,6 +278,7 @@ const TEXT = {
     branchTotalShort: "Branch total",
     outOfStockTitle: "Out-of-Stock (0) Tracked Products in This Branch",
     minShort: "Min",
+    exportCsvBtn: "📥 Export CSV",
   },
 };
 
@@ -590,6 +593,280 @@ export default function InventoryPage({ lang, user, currentBranch }) {
     }
   }
 
+  const activeCount =
+    tab === "stocks"
+      ? stocks.length
+      : tab === "transfers"
+        ? transfers.length
+        : tab === "serials"
+          ? serialItems.length
+          : movements.length;
+
+  const canExport = !loading && activeCount > 0;
+
+  function handleExportCsv() {
+    if (!canExport) return;
+
+    const branchTag = selectedBranchId
+      ? selectedBranch?.code || "BRANCH"
+      : "ALL";
+    const dateTag = csvDateStamp();
+
+    if (tab === "stocks") {
+      const headers =
+        lang === "th"
+          ? [
+              "รหัสสาขา",
+              "สาขา",
+              "รหัสโซน",
+              "โซน",
+              "รหัสสินค้า",
+              "ชื่อสินค้า",
+              "ยี่ห้อ",
+              "หมวดสินค้า",
+              "วัตถุประสงค์",
+              "หน่วยนับ",
+              "คงเหลือรวม",
+              "จอง",
+              "พร้อมใช้",
+              "สต็อกขั้นต่ำ",
+              "แจ้งเตือนสต็อกต่ำ",
+              "ต้นทุนเฉลี่ย (บาท)",
+              "ต้นทุนรวม FIFO (บาท)",
+              "จำนวนล็อต",
+            ]
+          : [
+              "Branch Code",
+              "Branch",
+              "Zone Code",
+              "Zone",
+              "Product Code",
+              "Product Name",
+              "Brand",
+              "Category",
+              "Purpose",
+              "Unit",
+              "On Hand",
+              "Reserved",
+              "Available",
+              "Min Stock",
+              "Low Stock",
+              "AVG Unit Cost (THB)",
+              "Total FIFO Cost (THB)",
+              "Active Lots",
+            ];
+
+      const rows = stocks.map((s) => [
+        s.branch.code,
+        branchName(s.branch, lang),
+        s.zone.code,
+        zoneName(s.zone, lang),
+        s.product.code,
+        productName(s.product, lang),
+        s.product.brand || "",
+        productCategoryLabel(s.product.category, lang),
+        stockPurposeLabel(s.purpose, lang),
+        productUnit(s.product, lang),
+        s.quantity,
+        s.reservedQty,
+        s.availableQty,
+        s.product.minStockQty ?? "",
+        s.isLowStock ? (lang === "th" ? "ใช่" : "Yes") : "",
+        s.avgUnitCost ?? "",
+        s.totalCost ?? "",
+        s.lots?.length ?? 0,
+      ]);
+
+      downloadCsv(
+        `inventory-stocks-${branchTag}-${dateTag}.csv`,
+        headers,
+        rows,
+      );
+      return;
+    }
+
+    if (tab === "transfers") {
+      const headers =
+        lang === "th"
+          ? [
+              "เลขที่คำขอ",
+              "วันที่สร้าง",
+              "สถานะ",
+              "สาขาต้นทาง",
+              "โซนต้นทาง",
+              "สาขาปลายทาง",
+              "โซนปลายทาง",
+              "รหัสสินค้า",
+              "ชื่อสินค้า",
+              "จำนวนอนุมัติ",
+              "จำนวนรับจริง",
+              "การจัดการส่วนต่าง",
+              "หมายเหตุส่วนต่าง",
+              "หมายเลขเครื่อง",
+              "เหตุผล",
+              "เหตุผลปฏิเสธ",
+            ]
+          : [
+              "Request No",
+              "Created At",
+              "Status",
+              "Source Branch",
+              "Source Zone",
+              "Target Branch",
+              "Target Zone",
+              "Product Code",
+              "Product Name",
+              "Approved Qty",
+              "Received Qty",
+              "Discrepancy Action",
+              "Discrepancy Note",
+              "Serial Numbers",
+              "Reason",
+              "Reject Reason",
+            ];
+
+      const rows = transfers.map((tr) => [
+        tr.requestNo,
+        formatDateTime(tr.createdAt, lang),
+        transferStatusLabel(tr.status, lang),
+        tr.sourceBranch.code,
+        tr.sourceZone?.code || "",
+        tr.targetBranch.code,
+        tr.targetZone.code,
+        tr.product.code,
+        productName(tr.product, lang),
+        tr.quantity,
+        tr.receivedQty ?? "",
+        tr.discrepancyAction || "",
+        tr.discrepancyNote || "",
+        (tr.serialNumbers ?? []).join(" | "),
+        tr.reason || "",
+        tr.rejectReason || "",
+      ]);
+
+      downloadCsv(
+        `inventory-transfers-${branchTag}-${dateTag}.csv`,
+        headers,
+        rows,
+      );
+      return;
+    }
+
+    if (tab === "serials") {
+      const headers =
+        lang === "th"
+          ? [
+              "หมายเลขเครื่อง",
+              "สถานะ",
+              "เลขล็อต / PO",
+              "รหัสสินค้า",
+              "ชื่อสินค้า",
+              "ยี่ห้อ",
+              "สาขา",
+              "โซน",
+              "วัตถุประสงค์",
+              "ราคาทุน (บาท)",
+              "หมดประกัน",
+              "หมายเหตุ",
+              "อัพเดทล่าสุด",
+            ]
+          : [
+              "Serial Number",
+              "Status",
+              "Lot / PO",
+              "Product Code",
+              "Product Name",
+              "Brand",
+              "Branch",
+              "Zone",
+              "Purpose",
+              "Unit Cost (THB)",
+              "Warranty Exp",
+              "Note",
+              "Updated At",
+            ];
+
+      const rows = serialItems.map((item) => [
+        item.serialNumber,
+        serialItemStatusLabel(item.status, lang),
+        item.lot?.lotCode || "",
+        item.product.code,
+        productName(item.product, lang),
+        item.product.brand || "",
+        item.branch?.code || "",
+        item.zone?.code || "",
+        stockPurposeLabel(item.purpose, lang),
+        item.unitCost ?? "",
+        item.warrantyExpAt ? formatDateTime(item.warrantyExpAt, lang) : "",
+        item.note || "",
+        formatDateTime(item.updatedAt, lang),
+      ]);
+
+      downloadCsv(
+        `inventory-serials-${branchTag}-${dateTag}.csv`,
+        headers,
+        rows,
+      );
+      return;
+    }
+
+    // tab === "movements"
+    const headers =
+      lang === "th"
+        ? [
+            "วัน - เวลา",
+            "ประเภทรายการ",
+            "เอกสารอ้างอิง",
+            "รหัสสินค้า",
+            "ชื่อสินค้า",
+            "จำนวน",
+            "ราคาทุน/หน่วย (บาท)",
+            "หมายเลขเครื่อง",
+            "ต้นทาง",
+            "ปลายทาง",
+            "หมายเหตุ",
+          ]
+        : [
+            "Date / Time",
+            "Type",
+            "Ref Code",
+            "Product Code",
+            "Product Name",
+            "Quantity",
+            "Unit Cost (THB)",
+            "Serial Numbers",
+            "From",
+            "To",
+            "Note",
+          ];
+
+    const rows = movements.map((m) => [
+      formatDateTime(m.createdAt, lang),
+      movementTypeLabel(m.type, lang),
+      m.referenceCode || "",
+      m.product.code,
+      productName(m.product, lang),
+      m.quantity,
+      m.unitCost ?? "",
+      (m.serialNumbers ?? []).join(" | "),
+      m.fromZone
+        ? `${m.fromBranch?.code}/${m.fromZone.code} (${stockPurposeLabel(m.fromPurpose, lang)})`
+        : m.type === "RECEIVE"
+          ? "Supplier"
+          : "-",
+      m.toZone
+        ? `${m.toBranch?.code}/${m.toZone.code} (${stockPurposeLabel(m.toPurpose, lang)})`
+        : "-",
+      m.note || "",
+    ]);
+
+    downloadCsv(
+      `inventory-movements-${branchTag}-${dateTag}.csv`,
+      headers,
+      rows,
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <Link
@@ -691,18 +968,29 @@ export default function InventoryPage({ lang, user, currentBranch }) {
           </button>
         </div>
 
-        <select
-          value={selectedBranchId}
-          onChange={(e) => handleBranchSwitch(e.target.value)}
-          className={selectClass}
-        >
-          <option value="">{t.allBranches}</option>
-          {branches.map((b) => (
-            <option key={b.id} value={b.id}>
-              🏫 {b.code} — {branchName(b, lang)}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={!canExport}
+            onClick={handleExportCsv}
+            className="px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:border-amber-400/60 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+          >
+            {t.exportCsvBtn}
+          </button>
+
+          <select
+            value={selectedBranchId}
+            onChange={(e) => handleBranchSwitch(e.target.value)}
+            className={selectClass}
+          >
+            <option value="">{t.allBranches}</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                🏫 {b.code} — {branchName(b, lang)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Stock Tab Filters */}
@@ -1083,7 +1371,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                         )}
                         {s.isLowStock && (
                           <p className="mt-1">
-                            <span className="inline-flex items-center gap-1 rounded-md bg-red-500/20 border border-red500/40 px-1.5 py-0.5 text-[10PX] font-bold text-red-300">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-red-500/20 border border-red-500/40 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
                               ⚠️ {t.lowStockBadge} ({t.branchTotalShort}:{" "}
                               {s.branchAvailableQty}/{s.product.minStockQty})
                             </span>

@@ -2,7 +2,7 @@ function escapeCsvCell(value) {
   if (value === null || value === undefined) return "";
   const str = String(value);
   if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}`;
+    return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
 }
@@ -27,6 +27,8 @@ export function downloadCsv(filename, headers, rows) {
   const link = document.createElement("a");
   link.href = url;
   link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
