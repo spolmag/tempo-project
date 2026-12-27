@@ -82,6 +82,7 @@ model Branch {
   movementsTo         InventoryMovement[]   @relation("MovementToBranch")
   outgoingTransferRequests  StockTransferRequest[]  @relation("TransferSourceBranch")
   incomingTransferRequests  StockTransferRequest[]  @relation("TransferTargetBranch")
+  productSettings     BranchProductSetting[]
 
   @@map("branches")
 }
@@ -227,6 +228,7 @@ model Product {
   serialItems         InventorySerialItem[]
   movements           InventoryMovement[]
   transferRequests    StockTransferRequest[]
+  branchSettings      BranchProductSetting[]
 
   @@index([category])
   @@index([parentId])
@@ -404,4 +406,22 @@ model StockTransferRequest {
   @@index([targetBranchId, status])
   @@index([productId])
   @@map("stock_transfer_requests")
+}
+
+model BranchProductSetting {
+  id          String    @id @default(cuid())
+  branchId    String    @map("branch_id")
+  productId   String    @map("product_id")
+  minStockQty Int       @map("min_stock_qty")
+  updatedById String?   @map("updated_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt  @map("updated_at")
+
+  branch      Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, productId])
+  @@index([branchId])
+  @@index([productId])
+  @@map("branch_product_settings")
 }

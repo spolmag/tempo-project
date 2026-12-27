@@ -45,6 +45,7 @@ const MESSAGES = {
     DISCREPANCY_ACTION_REQUIRED:
       "กรุณาระบุการจัดการสินค้าส่วนต่างที่ได้รับไม่ครบ",
     ADJUSTMENT_NOTE_REQUIRED: "กรุณาระบุเหตุผลในการปรับยอดหรือตัดจำหน่ายสินค้า",
+    INVALID_MIN_STOCK_QTY: "จำนวนสต็อกขั้นต่ำ ต้องเป็นจำนวนตั้งแต่ 0 ขึ้นไป",
   },
   en: {
     MISSING_BRANCH: "Please select a branch",
@@ -96,6 +97,8 @@ const MESSAGES = {
     DISCREPANCY_ACTION_REQUIRED:
       "Please select how to handle the missing/shortage quantity",
     ADJUSTMENT_NOTE_REQUIRED: "Please enter a reason for this stock adjustment",
+    INVALID_MIN_STOCK_QTY:
+      "Minimum stock threshold must be a whole number of 0 or more",
   },
 };
 

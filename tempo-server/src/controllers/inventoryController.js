@@ -160,7 +160,7 @@ export async function getInventoryOptions(req, res) {
   }
 }
 
-// GET /api/inventory/stocks?branchId=&zoneId=&category=&purpose=&search=
+// GET /api/inventory/stocks?branchId=&zoneId=&category=&purpose=&search=&lowStockOnly=
 // Staff can view stock in their own branch OR any other branch
 export async function listInventoryStocks(req, res) {
   try {
@@ -276,6 +276,19 @@ export async function listInventoryStocks(req, res) {
       branchForSaleMap.set(`${row.branchId}:${row.productId}`, avail);
     }
 
+    // Load per-branch minStockQty overrides (if any)
+    const branchSettings = await prisma.branchProductSetting.findMany({
+      where: branchId ? { branchId } : {},
+      select: { branchId: true, productId: true, minStockQty: true },
+    });
+
+    const branchMinMap = new Map(
+      branchSettings.map((bs) => [
+        `${bs.branchId}:${bs.productId}`,
+        bs.minStockQty,
+      ]),
+    );
+
     let stocks = rawStocks.map((s) => {
       const lots = (s.lots ?? []).map((l) => ({
         ...l,
@@ -290,21 +303,31 @@ export async function listInventoryStocks(req, res) {
           ? Math.round((totalCost / s.quantity) * 100) / 100
           : null;
 
-      const branchAvailableQty =
-        branchForSaleMap.get(`${s.branchId}:${s.productId}`) ?? 0;
-      const minQty = s.product.minStockQty;
+      const key = `${s.branchId}:${s.productId}`;
+      const branchAvailableQty = branchForSaleMap.get(key) ?? 0;
+      const hasBranchMinOverride = branchMinMap.has(key);
+      const branchMinStockQty = hasBranchMinOverride
+        ? branchMinMap.get(key)
+        : null;
+      const effectiveMinStockQty = hasBranchMinOverride
+        ? branchMinStockQty
+        : s.product.minStockQty;
+
       const isLowStock = Boolean(
         s.purpose === "FOR_SALE" &&
-        minQty !== null &&
-        minQty !== undefined &&
-        minQty > 0 &&
-        branchAvailableQty <= minQty,
+        effectiveMinStockQty !== null &&
+        effectiveMinStockQty !== undefined &&
+        effectiveMinStockQty > 0 &&
+        branchAvailableQty <= effectiveMinStockQty,
       );
 
       return {
         ...s,
         availableQty: Math.max(0, s.quantity - s.reservedQty),
         branchAvailableQty,
+        branchMinStockQty,
+        hasBranchMinOverride,
+        effectiveMinStockQty,
         isLowStock,
         lots,
         totalCost,
@@ -321,15 +344,22 @@ export async function listInventoryStocks(req, res) {
       stocks = stocks.filter((s) => s.isLowStock);
     }
 
-    // when viewing a specify branch, also flag active products with minStockQty > 0 thet hit 0 FOR_SALE stock
+    // Flag active products with effectiveMinStockQty > 0 that hit 0 FOR_SALE stock in this branch
     let outOfStockProducts = [];
     if (branchId && purpose !== "EQUIPMENT") {
       const trackedProducts = await prisma.product.findMany({
         where: {
           isActive: true,
           isGroup: false,
-          minStockQty: { gt: 0 },
           ...(category ? { category } : {}),
+          OR: [
+            { minStockQty: { gt: 0 } },
+            {
+              branchSettings: {
+                some: { branchId, minStockQty: { gt: 0 } },
+              },
+            },
+          ],
         },
         orderBy: { code: "asc" },
         select: {
@@ -344,9 +374,25 @@ export async function listInventoryStocks(req, res) {
         },
       });
 
-      outOfStockProducts = trackedProducts.filter(
-        (p) => (branchForSaleMap.get(`${branchId}:${p.id}`) ?? 0) === 0,
-      );
+      outOfStockProducts = trackedProducts
+        .map((p) => {
+          const key = `${branchId}:${p.id}`;
+          const hasBranchMinOverride = branchMinMap.has(key);
+          const effectiveMinStockQty = hasBranchMinOverride
+            ? branchMinMap.get(key)
+            : p.minStockQty;
+          return {
+            ...p,
+            effectiveMinStockQty,
+            hasBranchMinOverride,
+          };
+        })
+        .filter(
+          (p) =>
+            p.effectiveMinStockQty !== null &&
+            p.effectiveMinStockQty > 0 &&
+            (branchForSaleMap.get(`${branchId}:${p.id}`) ?? 0) === 0,
+        );
     }
 
     res.json({ stocks, outOfStockProducts });
@@ -1546,6 +1592,99 @@ export async function adjustStock(req, res) {
     return res.status(201).json(result);
   } catch (err) {
     console.error("adjustStock error :", err);
+    res.status(500).json({ code: "SERVER_ERROR" });
+  }
+}
+
+// PUT /api/inventory/branch-min-stock
+// ADMIN or Branch MANAGER: Set or clear a branch-specific minStockQty override
+export async function setBranchMinStock(req, res) {
+  try {
+    if (!["ADMIN", "MANAGER"].includes(req.user.role)) {
+      return res.status(403).json({ code: "FORBIDDEN" });
+    }
+
+    const body = req.body ?? {};
+    const branchId = clean(body.branchId) || clean(req.headers["x-branch-id"]);
+    const productId = clean(body.productId);
+
+    const branchCheck = await verifyBranchWriteAccess(req.user, branchId);
+    if (branchCheck.error) {
+      return res
+        .status(branchCheck.error.status)
+        .json({ code: branchCheck.error.code });
+    }
+
+    if (!productId) {
+      return res.status(400).json({ code: "MISSING_FIELDS" });
+    }
+
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        id: true,
+        isGroup: true,
+        isActive: true,
+        minStockQty: true,
+        _count: { select: { subProducts: true } },
+      },
+    });
+
+    if (!product || !product.isActive) {
+      return res.status(400).json({ code: "PRODUCT_NOT_FOUND" });
+    }
+    if (product.isGroup || product._count.subProducts > 0) {
+      return res.status(400).json({ code: "CANNOT_USE_GROUP_PRODUCT" });
+    }
+
+    // Blank / null clears the branch override and falls back to Product.minStockQty
+    if (
+      body.minStockQty === null ||
+      body.minStockQty === "" ||
+      body.minStockQty === undefined
+    ) {
+      await prisma.branchProductSetting.deleteMany({
+        where: { branchId, productId },
+      });
+      return res.json({
+        branchId,
+        productId,
+        minStockQty: null,
+        effectiveMinStockQty: product.minStockQty,
+        isOverride: false,
+      });
+    }
+
+    const num = Number(body.minStockQty);
+    if (!Number.isInteger(num) || num < 0) {
+      return res.status(400).json({ code: "INVALID_MIN_STOCK_QTY" });
+    }
+
+    const setting = await prisma.branchProductSetting.upsert({
+      where: {
+        branchId_productId: { branchId, productId },
+      },
+      create: {
+        branchId,
+        productId,
+        minStockQty: num,
+        updatedById: req.user.id,
+      },
+      update: {
+        minStockQty: num,
+        updatedById: req.user.id,
+      },
+    });
+
+    return res.json({
+      branchId,
+      productId,
+      minStockQty: setting.minStockQty,
+      effectiveMinStockQty: setting.minStockQty,
+      isOverride: true,
+    });
+  } catch (err) {
+    console.error("setBranchMinStock error:", err);
     res.status(500).json({ code: "SERVER_ERROR" });
   }
 }

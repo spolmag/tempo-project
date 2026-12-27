@@ -9,6 +9,7 @@ import {
   moveStockInBranch,
   registerSerialNumbers,
   adjustStock,
+  setBranchMinStock,
 } from "../controllers/inventoryController.js";
 import {
   getTransferSummary,
@@ -42,5 +43,7 @@ router.post("/transfers/:id/approve", approveTransferRequest);
 router.post("/transfers/:id/complete", completeTransferRequest);
 router.post("/transfers/:id/reject", rejectTransferRequest);
 router.post("/transfers/:id/cancel", cancelTransferRequest);
+
+router.put("/branch-min-stock", setBranchMinStock);
 
 export default router;

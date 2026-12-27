@@ -12,6 +12,7 @@ import {
   completeTransferRequest,
   rejectTransferRequest,
   cancelTransferRequest,
+  setBranchMinStock,
 } from "../../services/inventory.js";
 import {
   PRODUCT_CATEGORIES,
@@ -159,6 +160,17 @@ const TEXT = {
     outOfStockTitle: "สินค้าหมดสต็อก (0) ที่ตั้งค่าแจ้งเตือนไว้สำหรับสาขานี้",
     minShort: "ขั้นต่ำ",
     exportCsvBtn: "📥 ส่งออก CSV",
+    minStockBtn: "🎯 แจ้งเตือนสต็อกต่ำ",
+    minStockModalTitle: "ตั้งค่าแจ้งเตือนสต็อกต่ำ *สำหรับสาขานี้",
+    minStockGlobalLabel: "ใช้ค่าเริ่มต้นของสินค้า",
+    minStockNone: "ไม่ได้ตั้งค่า",
+    minStockInputLabel:
+      "กำหนดจำนวนขั้นต่ำสำหรับสาขานี้ (เว้นว่าง = ใช้ค่าเริ่มต้น, 0 = ไม่ต้องแจ้งเตือน)",
+    minStockPlaceholder: "เว้นว่างเพื่อใช้ค่าเริ่มต้น หรือระบุตัวเลขจำนวนเต็ม",
+    minStockSave: "บันทึกค่า *เฉพาะสาขานี้",
+    minStockSaving: "บันทึก...",
+    minStockClearBtn: "กลับไปใช้ค่าเริ่มต้น",
+    minStockBranchTag: "เฉพาะสาขา",
   },
   en: {
     back: "⬅️ Back to dashboard",
@@ -279,6 +291,17 @@ const TEXT = {
     outOfStockTitle: "Out-of-Stock (0) Tracked Products in This Branch",
     minShort: "Min",
     exportCsvBtn: "📥 Export CSV",
+    minStockBtn: "🎯 Min",
+    minStockModalTitle: "Branch-Specific Low-Stock Threshold",
+    minStockGlobalLabel: "Product Global Default",
+    minStockNone: "Not set",
+    minStockInputLabel:
+      "Threshold for this branch (blank = use default, 0 = disable alert)",
+    minStockPlaceholder: "Leave blank for default, or enter whole number",
+    minStockSave: "Save Branch Override",
+    minStockSaving: "Saving...",
+    minStockClearBtn: "Reset to default",
+    minStockBranchTag: "Branch",
   },
 };
 
@@ -357,6 +380,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [adjustTarget, setAdjustTarget] = useState(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [minStockTarget, setMinStockTarget] = useState(null);
 
   // Debounce stock search
   useEffect(() => {
@@ -670,7 +694,7 @@ export default function InventoryPage({ lang, user, currentBranch }) {
         s.quantity,
         s.reservedQty,
         s.availableQty,
-        s.product.minStockQty ?? "",
+        s.effectiveMinStockQty ?? "",
         s.isLowStock ? (lang === "th" ? "ใช่" : "Yes") : "",
         s.avgUnitCost ?? "",
         s.totalCost ?? "",
@@ -1232,20 +1256,45 @@ export default function InventoryPage({ lang, user, currentBranch }) {
             🚨 {t.outOfStockTitle} ({outOfStockProducts.length})
           </p>
           <div className="flex flex-wrap gap-2">
-            {outOfStockProducts.map((p) => (
-              <span
-                key={p.id}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-slate-950/30 px-2.5 py-1 text-xs text-red-200"
-              >
-                <span className="font-mono font-bold text-amber-300">
-                  {p.code}
-                </span>
-                <span>{productName(p, lang)}</span>
-                <span className="text-[10px] text-red-300/80">
-                  (0 / {t.minShort} {p.minStockQty})
-                </span>
-              </span>
-            ))}
+            {outOfStockProducts.map((p) => {
+              const canEditMin =
+                selectedBranchId &&
+                (user?.role === "ADMIN" ||
+                  (user?.role === "MANAGER" &&
+                    selectedBranchId === currentBranch?.id));
+
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={!canEditMin}
+                  onClick={() =>
+                    canEditMin &&
+                    setMinStockTarget({
+                      branchId: selectedBranchId,
+                      branch: selectedBranch,
+                      productId: p.id,
+                      product: p,
+                      branchMinStockQty: p.hasBranchMinOverride
+                        ? p.effectiveMinStockQty
+                        : null,
+                      hasBranchMinOverride: p.hasBranchMinOverride,
+                    })
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-slate-950/30 px-2.5 py-1 text-xs text-red-200 ${
+                    canEditMin ? "hover:border-amber-400/60 cursor-pointer" : ""
+                  }`}
+                >
+                  <span className="font-mono font-bold text-amber-300">
+                    {p.code}
+                  </span>
+                  <span>{productName(p, lang)}</span>
+                  <span className="text-[10px] text-red-300/80">
+                    (0 / {t.minShort} {p.effectiveMinStockQty})
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -1373,7 +1422,11 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                           <p className="mt-1">
                             <span className="inline-flex items-center gap-1 rounded-md bg-red-500/20 border border-red-500/40 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
                               ⚠️ {t.lowStockBadge} ({t.branchTotalShort}:{" "}
-                              {s.branchAvailableQty}/{s.product.minStockQty})
+                              {s.branchAvailableQty}/{s.effectiveMinStockQty}
+                              {s.hasBranchMinOverride
+                                ? ` • ${t.minStockBranchTag}`
+                                : ""}
+                              )
                             </span>
                           </p>
                         )}
@@ -1418,6 +1471,26 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                               🏷️ {t.viewSerials}
                             </button>
                           )}
+                          {s.purpose === "FOR_SALE" &&
+                            (user?.role === "ADMIN" ||
+                              (user?.role === "MANAGER" &&
+                                s.branchId === currentBranch?.id)) && (
+                              <button
+                                type="button"
+                                onClick={() => setMinStockTarget(s)}
+                                className={`px-3 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
+                                  s.hasBranchMinOverride
+                                    ? "text-amber-300 border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20"
+                                    : "text-slate-300 border-slate-700 hover:border-amber-400/60"
+                                }`}
+                              >
+                                {t.minStockBtn}
+                                {s.effectiveMinStockQty !== null &&
+                                s.effectiveMinStockQty !== undefined
+                                  ? ` (${s.effectiveMinStockQty})`
+                                  : ""}
+                              </button>
+                            )}
                           {canMoveRow && s.availableQty > 0 && (
                             <button
                               type="button"
@@ -2074,6 +2147,21 @@ export default function InventoryPage({ lang, user, currentBranch }) {
           }
         />
       )}
+
+      {/* Modal 9: Branch-Specific Min Stock Override */}
+      {minStockTarget && (
+        <BranchMinStockModal
+          key={`${minStockTarget.branchId}:${minStockTarget.productId}`}
+          target={minStockTarget}
+          lang={lang}
+          t={t}
+          onClose={() => setMinStockTarget(null)}
+          onSuccess={() => {
+            setMinStockTarget(null);
+            triggerReload();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -2636,6 +2724,130 @@ function RejectTransferModal({ transfer, t, busy, onClose, onConfirm }) {
             >
               {t.confirmRejectBtn}
             </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function BranchMinStockModal({ target, lang, t, onClose, onSuccess }) {
+  const [minQty, setMinQty] = useState(
+    target.hasBranchMinOverride && target.branchMinStockQty !== null
+      ? String(target.branchMinStockQty)
+      : "",
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  async function saveValue(nextValue) {
+    setSubmitting(true);
+    setError("");
+    try {
+      await setBranchMinStock({
+        branchId: target.branchId,
+        productId: target.productId,
+        minStockQty: nextValue,
+      });
+      onSuccess();
+    } catch (err) {
+      setError(inventoryErrorMessage(err, lang));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const trimmed = minQty.trim();
+    saveValue(trimmed === "" ? null : Number(trimmed));
+  }
+
+  const globalMin = target.product?.minStockQty;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h3 className="text-base font-bold text-slate-100">
+              🎯 {t.minStockModalTitle}
+            </h3>
+            <p className="text-xs text-amber-400 mt-0.5">
+              {target.branch?.code} — {target.product.code} (
+              {productName(target.product, lang)})
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-200 px-2 py-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-400 flex items-center justify-between">
+          <span>{t.minStockGlobalLabel}:</span>
+          <strong className="text-slate-200">
+            {globalMin !== null && globalMin !== undefined
+              ? globalMin
+              : t.minStockNone}
+          </strong>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 mt-4" noValidate>
+          <label className="block">
+            <span className="block text-xs text-slate-300 mb-1.5">
+              {t.minStockInputLabel}
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={minQty}
+              onChange={(e) => setMinQty(e.target.value)}
+              placeholder={t.minStockPlaceholder}
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+            />
+          </label>
+
+          {error && (
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+            {target.hasBranchMinOverride ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => saveValue(null)}
+                className="px-3 py-2 rounded-xl border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
+              >
+                {t.minStockClearBtn}
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 transition cursor-pointer"
+              >
+                {t.cancelLabel}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 disabled:opacity-50 transition cursor-pointer"
+              >
+                {submitting ? t.minStockSaving : t.minStockSave}
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -152,3 +152,10 @@ export function cancelTransferRequest(id) {
     body: JSON.stringify({}),
   });
 }
+
+export function setBranchMinStock(payload) {
+  return apiFetch("/api/inventory/branch-min-stock", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
