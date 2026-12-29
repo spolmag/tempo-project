@@ -29,6 +29,7 @@ const PRODUCT_SELECT = {
   isHighlighted: true,
   sortOrder: true,
   minStockQty: true,
+  warrantyMonths: true,
   isActive: true,
   createdAt: true,
   updatedAt: true,
@@ -241,6 +242,17 @@ function readProductInput(body, { partial = false } = {}) {
     data.minStockQty = res.value;
   }
 
+  if (!partial || has("warrantyMonths")) {
+    const res = parseOptionInt(
+      body.warrantyMonths,
+      0,
+      "INVALID_WARRANTY_MONTHS",
+      null,
+    );
+    if (res.error) return res;
+    data.warrantyMonths = res.value;
+  }
+
   // If this is a Category Group folder, clear item-specific fields
   if (data.isGroup === true) {
     data.barcode = null;
@@ -252,6 +264,7 @@ function readProductInput(body, { partial = false } = {}) {
     data.sellingPrice = null;
     data.isVat = false;
     data.minStockQty = null;
+    data.warrantyMonths = null;
   }
 
   return { data };

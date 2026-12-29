@@ -8,6 +8,7 @@ import adminZonesRoutes from "./routes/adminZonesRoutes.js";
 import adminCoursesRoutes from "./routes/adminCoursesRoutes.js";
 import adminProductsRoutes from "./routes/adminProductsRoutes.js";
 import inventoryRoutes from "./routes/inventoryRoutes.js";
+import posRoutes from "./routes/posRoutes.js";
 
 const app = express();
 
@@ -31,6 +32,7 @@ app.use("/api/admin/zones", adminZonesRoutes);
 app.use("/api/admin/courses", adminCoursesRoutes);
 app.use("/api/admin/products", adminProductsRoutes);
 app.use("/api/inventory", inventoryRoutes);
+app.use("/api/pos", posRoutes);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
