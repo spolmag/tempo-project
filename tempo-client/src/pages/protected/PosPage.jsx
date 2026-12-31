@@ -105,6 +105,7 @@ const TEXT = {
     voidBtn: "❌ ยกเลิก",
     warrantyExpLabel: "หมดประกัน",
     voidReasonLabel: "เหตุผลการยกเลิก",
+    addToCartBtn: "➕ เพิ่มลงใบสั่งขาย",
   },
   en: {
     back: "⬅️ Back to dashboard",
@@ -179,6 +180,7 @@ const TEXT = {
     voidBtn: "❌ Void",
     warrantyExpLabel: "Warranty exp",
     voidReasonLabel: "Void reason",
+    addToCartBtn: "➕ Add to cart",
   },
 };
 
@@ -654,16 +656,13 @@ export default function PosPage({ lang, user, currentBranch }) {
                 {filteredProducts.map((p) => {
                   const hasStock = p.totalAvailableQty > 0;
                   return (
-                    <button
+                    <div
                       key={p.id}
-                      type="button"
-                      disabled={!canWriteBranch}
-                      onClick={() => addToCart(p)}
-                      className="w-full text-left rounded-xl border border-slate-800 bg-slate-900/70 hover:border-amber-400/60 p-3.5 transition disabled:opacity-50 cursor-pointer"
+                      className="w-full rounded-xl border border-slate-800 bg-slate-900/70 hover:border-slate-700 p-3.5 transition"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="flex items-center flex-wrap">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-mono text-xs font-bold text-amber-400">
                               {p.code}
                             </span>
@@ -673,9 +672,9 @@ export default function PosPage({ lang, user, currentBranch }) {
                               </span>
                             )}
                           </div>
-                          <span className="text-sm font-semibold text-slate-100 mt-0.5 truncate">
+                          <p className="text-sm font-semibold text-slate-100 mt-0.5 truncate">
                             {productName(p, lang)}
-                          </span>
+                          </p>
                         </div>
                         <div className="text-right shrink-0">
                           <p className="text-sm font-bold text-emerald-300">
@@ -691,24 +690,37 @@ export default function PosPage({ lang, user, currentBranch }) {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between mt-2 text-[11px]">
-                        <span
-                          className={
-                            hasStock ? "text-emerald-400" : "text-amber-300/80"
-                          }
-                        >
-                          {hasStock
-                            ? `📦 ${t.inStock}: ${p.totalAvailableQty} ${productUnit(p, lang)}`
-                            : `🗓️ ${t.outOfStockPreorder}`}
-                        </span>
-                        {p.warrantyMonths > 0 && (
-                          <span className="text-slate-400">
-                            🛡️ {t.warrantyShort} {p.warrantyMonths}{" "}
-                            {t.monthUnit}
+                      <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-slate-800/70 text-[11px]">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span
+                            className={
+                              hasStock
+                                ? "text-emerald-400"
+                                : "text-amber-300/80"
+                            }
+                          >
+                            {hasStock
+                              ? `📦 ${t.inStock}: ${p.totalAvailableQty} ${productUnit(p, lang)}`
+                              : `🗓️ ${t.outOfStockPreorder}`}
                           </span>
-                        )}
+                          {p.warrantyMonths > 0 && (
+                            <span className="text-slate-400">
+                              🛡️ {t.warrantyShort} {p.warrantyMonths}{" "}
+                              {t.monthUnit}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={!canWriteBranch}
+                          onClick={() => addToCart(p)}
+                          className="px-3 py-1 rounded-lg border border-amber-400/50 bg-amber-400/15 text-amber-300 text-xs font-semibold hover:bg-amber-400 hover:text-slate-950 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
+                        >
+                          {t.addToCartBtn}
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -735,6 +747,8 @@ export default function PosPage({ lang, user, currentBranch }) {
                     {cart.map((line, idx) => {
                       const calc = cartTotals.lineCalcs[idx];
                       const zones = line.product.zoneStocks ?? [];
+                      const hasWarranty =
+                        Number(line.product.warrantyMonths) > 0;
                       return (
                         <div
                           key={line.key}
@@ -758,7 +772,11 @@ export default function PosPage({ lang, user, currentBranch }) {
                             </button>
                           </div>
 
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          <div
+                            className={`grid grid-cols-2 ${
+                              hasWarranty ? "sm:grid-cols-4" : "sm:grid-cols-3"
+                            } gap-2.5`}
+                          >
                             <label className="block">
                               <span className="block text-[11px] text-slate-400 mb-1">
                                 {t.qty}
@@ -813,23 +831,25 @@ export default function PosPage({ lang, user, currentBranch }) {
                                 className={inputClass}
                               />
                             </label>
-                            <label className="block">
-                              <span className="block text-[11px] text-slate-400 mb-1">
-                                {t.warrantyMonths}
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={line.warrantyMonths}
-                                onChange={(e) =>
-                                  updateCartLine(line.key, {
-                                    warrantyMonths: e.target.value,
-                                  })
-                                }
-                                className={inputClass}
-                              />
-                            </label>
+                            {hasWarranty && (
+                              <label className="block">
+                                <span className="block text-[11px] text-slate-400 mb-1">
+                                  {t.warrantyMonths}
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={line.warrantyMonths}
+                                  onChange={(e) =>
+                                    updateCartLine(line.key, {
+                                      warrantyMonths: e.target.value,
+                                    })
+                                  }
+                                  className={inputClass}
+                                />
+                              </label>
+                            )}
                           </div>
 
                           {/* Deliver Now vs Deliver Later */}

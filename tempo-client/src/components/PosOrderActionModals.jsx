@@ -458,6 +458,8 @@ export function DeliverSaleItemModal({
   const remainingQty = item.quantity - item.deliveredQty;
   const catalogProduct = products.find((p) => p.id === item.productId);
   const zoneStocks = catalogProduct?.zoneStocks ?? [];
+  const hasWarranty =
+    Number(item.warrantyMonths) > 0 || Number(item.product.warrantyMonths) > 0;
 
   const [zoneId, setZoneId] = useState(zoneStocks[0]?.zoneId ?? "");
   const [quantity, setQuantity] = useState(String(remainingQty));
@@ -479,7 +481,8 @@ export function DeliverSaleItemModal({
         zoneId,
         quantity: Number(quantity),
         serialNumbers,
-        warrantyMonths: warrantyMonths !== "" ? Number(warrantyMonths) : null,
+        warrantyMonths:
+          hasWarranty && warrantyMonths !== "" ? Number(warrantyMonths) : null,
       });
       onSuccess(data);
     } catch (err) {
@@ -491,7 +494,7 @@ export function DeliverSaleItemModal({
 
   const hasCustomer = Boolean(sale.customerName || sale.customerPhone);
   const hasDelivery = Boolean(
-    sale.deliverName || sale.deliveryPhone || sale.deliveryAddress,
+    sale.deliveryName || sale.deliveryPhone || sale.deliveryAddress,
   );
 
   return (
@@ -534,7 +537,7 @@ export function DeliverSaleItemModal({
           )}
           {hasDelivery && (
             <p className="text-sky-300/90">
-              🚚 {t.deliverToLabel}: {sale.deliverName || "-"}
+              🚚 {t.deliverToLabel}: {sale.deliveryName || "-"}
               {sale.deliveryPhone && ` (${sale.deliveryPhone})`}
               {sale.deliveryAddress && ` — ${sale.deliveryAddress}`}
             </p>
@@ -569,7 +572,9 @@ export function DeliverSaleItemModal({
             )}
           </label>
 
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div
+            className={`grid ${hasWarranty ? "sm:grid-cols-2" : "grid-cols-1"} gap-4`}
+          >
             <label className="block">
               <span className="block text-xs text-slate-400 mb-1.5">
                 {t.deliverQty} <span className="text-amber-400">*</span>
@@ -585,19 +590,21 @@ export function DeliverSaleItemModal({
               />
             </label>
 
-            <label className="block">
-              <span className="block text-xs text-slate-400 mb-1.5">
-                {t.deliverWarranty}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={warrantyMonths}
-                onChange={(e) => setWarrantyMonths(e.target.value)}
-                className={inputClass}
-              />
-            </label>
+            {hasWarranty && (
+              <label className="block">
+                <span className="block text-xs text-slate-400 mb-1.5">
+                  {t.deliverWarranty}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={warrantyMonths}
+                  onChange={(e) => setWarrantyMonths(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+            )}
           </div>
 
           <SerialPickerField
