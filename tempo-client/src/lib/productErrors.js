@@ -24,6 +24,8 @@ const MESSAGES = {
     SERVER_ERROR: "เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง",
     INVALID_MIN_STOCK_QTY:
       "จำนวนแจ้งเตือนสต็อกต่ำ ระบุเป็นตัวเลขตั้งแต่ 0 ขึ้นไป",
+    INVALID_WARRANTY_MONTHS:
+      "ระยะเวลารับประกัน (เดือน) ต้องระบุเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป",
   },
   en: {
     MISSING_FIELDS:
@@ -50,6 +52,8 @@ const MESSAGES = {
     SERVER_ERROR: "Something went wrong, please try again",
     INVALID_MIN_STOCK_QTY:
       "Minimum stock threshold must be a whole number of 0 or more",
+    INVALID_WARRANTY_MONTHS:
+      "Warranty duration (months) must be a whole number of 0 or more",
   },
 };
 

@@ -56,6 +56,7 @@ function toFormValues(p) {
     sellingPrice: p.sellingPrice ?? "",
     isVat: Boolean(p.isVat),
     minStockQty: p.minStockQty ?? "",
+    warrantyMonths: p.warrantyMonths ?? "",
     isHighlighted: Boolean(p.isHighlighted),
     sortOrder: p.sortOrder ?? 999,
   };

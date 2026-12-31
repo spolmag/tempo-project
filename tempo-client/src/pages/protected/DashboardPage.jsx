@@ -52,6 +52,13 @@ const CARDS = [
     roles: ["ADMIN", "MANAGER", "STAFF"],
     ready: true,
   },
+  {
+    key: "pos",
+    icon: "🧾",
+    to: "/pos",
+    roles: ["ADMIN", "MANAGER", "STAFF"],
+    ready: true,
+  },
 ];
 
 const TEXT = {
@@ -90,6 +97,10 @@ const TEXT = {
         title: "คลังสินค้า & ทรัพย์สิน",
         desc: "ตรวจเช็กสต็อกทุกสาขา รับสินค้าเข้าคลัง-ย้ายโซน/เปลี่ยนสถานะสินค้าภายในสาขา",
       },
+      pos: {
+        title: "ขายสินค้า & ใบสั่งขาย",
+        desc: "เปิดบิลขายหน้าร้าน, รับมัดจำ, รับชำระค่าสินค้า, จัดส่งสินค้า",
+      },
     },
   },
   en: {
@@ -126,6 +137,10 @@ const TEXT = {
       inventory: {
         title: "Inventory & Assets",
         desc: "View stock across branches, receive stock, and move items within your branch.",
+      },
+      pos: {
+        title: "POS Sales & Orders",
+        desc: "Walk-in POS checkout, sales deposit, partial payments, and delivery",
       },
     },
   },

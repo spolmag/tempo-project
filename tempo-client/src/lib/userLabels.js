@@ -352,3 +352,77 @@ export const TRANSFER_STATUS_LABELS = {
 export function transferStatusLabel(status, lang = "th") {
   return TRANSFER_STATUS_LABELS[lang]?.[status] ?? status;
 }
+
+export const PAYMENT_METHODS = ["CASH", "CREDIT_CARD", "BANK_TRANSFER"];
+
+export const PAYMENT_METHOD_LABELS = {
+  th: {
+    CASH: "💵 เงินสด",
+    CREDIT_CARD: "💳 บัตรเครดิต",
+    BANK_TRANSFER: "🏦 โอนเงิน",
+  },
+  en: {
+    CASH: "💵 Cash",
+    CREDIT_CARD: "💳 Credit Card",
+    BANK_TRANSFER: "🏦 Bank Transfer",
+  },
+};
+
+export function paymentMethodLabel(method, lang = "th") {
+  return PAYMENT_METHOD_LABELS[lang]?.[method] ?? method;
+}
+
+export const PAYMENT_STATUSES = ["UNPAID", "PARTIAL", "PAID"];
+
+export const PAYMENT_STATUS_LABELS = {
+  th: {
+    UNPAID: "ยังไม่ชำระ",
+    PARTIAL: "ชำระบางส่วน",
+    PAID: "ชำระครบแล้ว",
+  },
+  en: {
+    UNPAID: "Unpaid",
+    PARTIAL: "Partial Paid",
+    PAID: "Paid",
+  },
+};
+
+export function paymentStatusLabel(status, lang = "th") {
+  return PAYMENT_STATUS_LABELS[lang]?.[status] ?? status;
+}
+
+export const FULFILLMENT_STATUSES = ["PENDING", "PARTIAL", "DELIVERED"];
+
+export const FULFILLMENT_STATUS_LABELS = {
+  th: {
+    PENDING: "รอส่งมอบ",
+    PARTIAL: "ส่งมอบบางส่วน",
+    DELIVERED: "ส่งมอบครบแล้ว",
+  },
+  en: {
+    PENDING: "Pending Delivery",
+    PARTIAL: "Partial Delivery",
+    DELIVERED: "Delivered",
+  },
+};
+
+export function fulfillmentStatusLabel(status, lang = "th") {
+  return FULFILLMENT_STATUS_LABELS[lang]?.[status] ?? status;
+}
+
+export const SALE_STATUSES = ["ACTIVE", "VOIDED"];
+
+export const SALE_STATUS_LABELS = {
+  th: {
+    ACTIVE: "ปกติ",
+    VOIDED: "ยกเลิก",
+  },
+  en: {
+    ACTIVE: "Active",
+    VOIDED: "Voided",
+  },
+};
+
+export function saleStatusLabel(status, lang = "th") {
+  return SALE_STATUS_LABELS[lang]?.[status] ?? status;
+}

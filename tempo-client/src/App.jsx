@@ -34,6 +34,7 @@ import ProductListPage from "./pages/protected/admin/ProductListPage.jsx";
 import ProductCreatePage from "./pages/protected/admin/ProductCreatePage.jsx";
 import ProductEditPage from "./pages/protected/admin/ProductEditPage.jsx";
 import InventoryPage from "./pages/protected/InventoryPage.jsx";
+import PosPage from "./pages/protected/PosPage.jsx";
 
 // Temporary pages until the real ones are built
 function PlaceholderPage({ title, text }) {
@@ -219,6 +220,16 @@ export default function App() {
               path="/inventory"
               element={
                 <InventoryPage
+                  lang={lang}
+                  user={user}
+                  currentBranch={currentBranch}
+                />
+              }
+            />
+            <Route
+              path="/pos"
+              element={
+                <PosPage
                   lang={lang}
                   user={user}
                   currentBranch={currentBranch}

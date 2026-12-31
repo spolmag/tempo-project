@@ -28,6 +28,7 @@ const EMPTY = {
   isVat: false,
   isHighlighted: false,
   minStockQty: "",
+  warrantyMonths: "",
   sortOrder: "",
 };
 
@@ -94,6 +95,9 @@ const TEXT = {
     minStockQty: "จำนวนแจ้งเตือนสต็อกต่ำ",
     minStockQtyHint:
       "แจ้งเตือนสต็อกต่ำเมื่อสต็อกสินค้าขายต่ำกว่าหรือเท่ากับจำนวนนี้ (ไม่บังคับ)",
+    warrantyMonths: "ระยะเวลารับประกัน (เดือน)",
+    warrantyMonthsHint:
+      "ต.ย. สินค้าอิเล็กโทรนิกส์ - 12 เดือน อะคูสติกเปียโน - 24 เดือน",
   },
   en: {
     modeLabel: "Entry Type",
@@ -155,6 +159,9 @@ const TEXT = {
     minStockQty: "Low-Stock Alert Threshold",
     minStockQtyHint:
       "Highlights stock in red when branch FOR_SALE qty ≤ this number (optional)",
+    warrantyMonths: "Default Warranty (Months)",
+    warrantyMonthsHint:
+      "e.g. Electronics instrument - 12 months, Acoustic Piano - 24 months",
   },
 };
 
@@ -374,6 +381,12 @@ export default function ProductForm({
       minStockQty:
         !isGroup && values.minStockQty !== "" && values.minStockQty !== null
           ? Number(values.minStockQty)
+          : null,
+      warrantyMonths:
+        !isGroup &&
+        values.warrantyMonths !== "" &&
+        values.warrantyMonths !== null
+          ? Number(values.warrantyMonths)
           : null,
       isHighlighted: Boolean(values.isHighlighted),
       sortOrder: values.sortOrder !== "" ? Number(values.sortOrder) : 999,
@@ -626,7 +639,7 @@ export default function ProductForm({
             </div>
           </div>
 
-          <div className="pt-1">
+          <div className="grid sm:grid-cols-2 gap-5">
             <Field label={t.minStockQty} hint={t.minStockQtyHint}>
               <input
                 type="number"
@@ -640,20 +653,33 @@ export default function ProductForm({
               />
             </Field>
 
-            <div className="pt-2 sm:pt-7">
-              <label className="inline-flex items-center gap-3 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  name="isVat"
-                  checked={values.isVat}
-                  onChange={setField}
-                  className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-400 focus:ring-amber-400"
-                />
-                <span className="text-sm font-medium text-slate-200">
-                  🧾 {t.isVat} ({vatRate}%)
-                </span>
-              </label>
-            </div>
+            <Field label={t.warrantyMonths} hint={t.warrantyMonthsHint}>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                name="warrantyMonths"
+                placeholder="e.g. 12"
+                value={values.warrantyMonths}
+                onChange={setField}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+
+          <div className="pt-4 border-t border-slate-800/80">
+            <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name="isVat"
+                checked={values.isVat}
+                onChange={setField}
+                className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-amber-400 focus:ring-amber-400"
+              />
+              <span className="text-sm font-medium text-slate-200">
+                🧾 {t.isVat} ({vatRate}%)
+              </span>
+            </label>
           </div>
         </Section>
       )}

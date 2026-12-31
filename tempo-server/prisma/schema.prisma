@@ -479,6 +479,9 @@ model Sale {
   customerPhone   String?
   customerTaxId   String?
   customerAddress String?
+  deliveryName    String?
+  deliveryPhone   String?
+  deliveryAddress String?
   note            String?
 
   soldById        String
