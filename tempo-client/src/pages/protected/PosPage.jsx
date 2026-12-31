@@ -17,6 +17,7 @@ import {
   productName,
   productUnit,
   formatDecimalBaht,
+  calcVatBreakdown,
 } from "../../lib/userLabels.js";
 import { posErrorMessage } from "../../lib/posErrors.js";
 import { formatDateTime } from "../../lib/date.js";
@@ -41,20 +42,19 @@ const TEXT = {
     catalogSearch: "ค้นหาจากรหัสสินค้า, บาร์โค้ด, ชื่อสินค้า...",
     inStock: "พร้อมขาย",
     outOfStockPreorder: "0 (สั่งจอง / รับสินค้าภายหลัง)",
+    exclVatShort: "ก่อน VAT",
     warrantyShort: "ประกัน",
     monthUnit: "เดือน",
     cartTitle: "รายการสินค้า",
     cartEmpty: "คลิกเลือกรายการสินค้าด้านซ้ายเพื่อเพิ่มลงในรายการขาย",
     qty: "จำนวน",
-    pricePreVat: "ราคา/หน่วย (ก่อน VAT)",
+    priceInclVat: "ราคา/หน่วย (รวม VAT)",
     discount: "ส่วนลด (บาท)",
     warrantyMonths: "รับประกัน (เดือน)",
     deliverNow: "📦 ส่งมอบสินค้าทันที (ตัดสต็อก)",
     deliverLater: "🗓️ ส่งมอบสินค้าในภายหลัง (มัดจำ / จัดส่ง)",
     selectZone: "โซนจ่ายสินค้า",
     noZoneStock: "ไม่มีสต็อกพร้อมขาย (เปลี่ยนเงื่อนไขเป็นส่งมอบภายหลัง)",
-    customerSection:
-      "ข้อมูลลูกค้า (ไม่บังคับสำหรับการขายหน้าร้าน / ควรลงรายละเอียดสำหรับการขายมัดจำ-ส่งมอบภายหลัง)",
     customerName: "ชื่อลูกค้า",
     customerPhone: "เบอร์โทรศัพท์",
     customerTaxId: "เลขผู้เสียภาษี (13 หลัก)",
@@ -72,6 +72,7 @@ const TEXT = {
     orderNote: "หมายเหตุใบสั่งขาย",
     subtotal: "ยอดรวมก่อนส่วนลด",
     totalDiscount: "ส่วนลด",
+    netBeforeVat: "มูลค่าสินค้าก่อน VAT",
     vat: "VAT",
     grandTotal: "ยอดสุทธิ",
     paymentSection: "การชำระเงิน",
@@ -120,20 +121,19 @@ const TEXT = {
     catalogSearch: "Search code, barcode, brand, or product name...",
     inStock: "In Stock",
     outOfStockPreorder: "0 (Pre-order / Deliver Later)",
+    exclVatShort: "Excl. VAT",
     warrantyShort: "Warranty",
     monthUnit: "mo",
     cartTitle: "Order Cart",
     cartEmpty: "Click a product on the left to add it to this order",
     qty: "Qty",
-    pricePreVat: "Unit Price (Excl. VAT)",
+    priceInclVat: "Unit Price (Incl. VAT)",
     discount: "Discount (THB)",
     warrantyMonths: "Warranty (mo)",
     deliverNow: "📦 Deliver Now (Deduct Stock)",
     deliverLater: "🗓️ Deliver Later (Deposit / Home delivery)",
     selectZone: "Stock Zone",
     noZoneStock: "No stock in branch (switch to Deliver Later)",
-    customerSection:
-      "Customer Info (Optional for walk-in / Recommended for deposit-deliver later & TAX Invoice )",
     customerName: "Customer Name",
     customerPhone: "Phone",
     customerTaxId: "Tax ID (13 digits)",
@@ -148,6 +148,7 @@ const TEXT = {
     orderNote: "Order Note",
     subtotal: "Subtotal",
     totalDiscount: "Discount",
+    netBeforeVat: "Value Before VAT",
     vat: "VAT",
     grandTotal: "Grand Total",
     paymentSection: "Initial Payment",
@@ -335,7 +336,7 @@ export default function PosPage({ lang, user, currentBranch }) {
     });
   }, [products, catalogSearch, catalogCategory]);
 
-  // Live Cart Calculations (mirrors backend Thai VAT math)
+  // Live Cart Calculations (VAT-inclusive retail price + back-calculated VAT)
   const branchIsVat = Boolean(selectedBranch?.isVatRegistered);
   const cartTotals = useMemo(() => {
     const lineCalcs = cart.map((line) => {
@@ -345,27 +346,38 @@ export default function PosPage({ lang, user, currentBranch }) {
       const disc = round2(
         Math.min(Math.max(0, Number(line.discountAmount) || 0), gross),
       );
-      const net = round2(gross - disc);
+      const lineTotal = round2(gross - disc);
       const isVat = Boolean(branchIsVat && line.product.isVat);
-      const vatAmt = isVat ? round2((net * vatRate) / 100) : 0;
-      const lineTotal = round2(net + vatAmt);
+      const netExclVat = isVat
+        ? round2(lineTotal / (1 + vatRate / 100))
+        : lineTotal;
+      const vatAmt = isVat ? round2(lineTotal - netExclVat) : 0;
 
-      return { gross, disc, vatAmt, lineTotal, isVat };
+      return { gross, disc, netExclVat, vatAmt, lineTotal, isVat };
     });
 
     let subtotal = 0;
     let totalDiscount = 0;
+    let totalNetExclVat = 0;
     let totalVat = 0;
     let grandTotal = 0;
 
     for (const c of lineCalcs) {
       subtotal = round2(subtotal + c.gross);
       totalDiscount = round2(totalDiscount + c.disc);
+      totalNetExclVat = round2(totalNetExclVat + c.netExclVat);
       totalVat = round2(totalVat + c.vatAmt);
       grandTotal = round2(grandTotal + c.lineTotal);
     }
 
-    return { subtotal, totalDiscount, totalVat, grandTotal, lineCalcs };
+    return {
+      subtotal,
+      totalDiscount,
+      totalNetExclVat,
+      totalVat,
+      grandTotal,
+      lineCalcs,
+    };
   }, [cart, branchIsVat, vatRate]);
 
   const effectivePayAmount =
@@ -411,6 +423,15 @@ export default function PosPage({ lang, user, currentBranch }) {
     const firstZone = product.zoneStocks?.[0]?.zoneId ?? "";
     const hasStock = Boolean(firstZone);
 
+    const priceBreakdown = calcVatBreakdown(
+      product.sellingPrice,
+      branchIsVat && product.isVat,
+      vatRate,
+    );
+    const defaultInclVatPrice = priceBreakdown
+      ? String(priceBreakdown.totalAmount)
+      : "0";
+
     setCart((prev) => {
       // If NONE serial tracking and already in cart with same deliverNow, increment qty
       if (product.serialTracking === "NONE") {
@@ -430,8 +451,7 @@ export default function PosPage({ lang, user, currentBranch }) {
           key: `${product.id}-${Date.now()}-${Math.random()}`,
           product,
           quantity: 1,
-          unitPrice:
-            product.sellingPrice !== null ? String(product.sellingPrice) : "0",
+          unitPrice: defaultInclVatPrice,
           discountAmount: "0",
           warrantyMonths:
             product.warrantyMonths !== null &&
@@ -655,6 +675,13 @@ export default function PosPage({ lang, user, currentBranch }) {
               <div className="space-y-2 max-h-[70vh] overflow-y-auto pr-1">
                 {filteredProducts.map((p) => {
                   const hasStock = p.totalAvailableQty > 0;
+                  const isVatItem = Boolean(branchIsVat && p.isVat);
+                  const priceBreakdown = calcVatBreakdown(
+                    p.sellingPrice,
+                    isVatItem,
+                    vatRate,
+                  );
+
                   return (
                     <div
                       key={p.id}
@@ -678,14 +705,14 @@ export default function PosPage({ lang, user, currentBranch }) {
                         </div>
                         <div className="text-right shrink-0">
                           <p className="text-sm font-bold text-emerald-300">
-                            {p.sellingPrice !== null
-                              ? `${formatDecimalBaht(p.sellingPrice)} ฿`
+                            {priceBreakdown
+                              ? `${formatDecimalBaht(priceBreakdown.totalAmount)} ฿`
                               : "-"}
                           </p>
                           <p className="text-[10px] text-slate-500">
-                            {branchIsVat && p.isVat
-                              ? `+VAT ${vatRate}%`
-                              : "NO VAT"}
+                            {isVatItem && priceBreakdown
+                              ? `${t.exclVatShort} ${formatDecimalBaht(priceBreakdown.base)} ฿`
+                              : "No VAT"}
                           </p>
                         </div>
                       </div>
@@ -799,7 +826,7 @@ export default function PosPage({ lang, user, currentBranch }) {
                             </label>
                             <label className="block">
                               <span className="block text-[11px] text-slate-400 mb-1">
-                                {t.pricePreVat}
+                                {t.priceInclVat}
                               </span>
                               <input
                                 type="number"
@@ -884,7 +911,7 @@ export default function PosPage({ lang, user, currentBranch }) {
                                   : "border-slate-800 bg-slate-900 text-slate-400"
                               }`}
                             >
-                              {t.deliveryLater}
+                              {t.deliverLater}
                             </button>
                           </div>
 
@@ -938,7 +965,7 @@ export default function PosPage({ lang, user, currentBranch }) {
                             </div>
                           )}
 
-                          <div className="flex justify-end gap-4 text-xs pt-1 border-t border-slate-800/10">
+                          <div className="flex justify-end gap-4 text-xs pt-1 border-t border-slate-800/80">
                             {calc.isVat && (
                               <span className="text-slate-400">
                                 VAT: {formatDecimalBaht(calc.vatAmt)} ฿
@@ -1013,7 +1040,7 @@ export default function PosPage({ lang, user, currentBranch }) {
                     <button
                       type="button"
                       onClick={handleUseBillingAddress}
-                      className="px-2.5 py-1 rounded-lg border border-amber-400/40 bg-amber-400/10 text-[11px] font-semibold hover:bg-amber-400/20 transition cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg border border-amber-400/40 bg-amber-400/10 text-[11px] font-semibold text-amber-300 hover:bg-amber-400/20 transition cursor-pointer"
                     >
                       {t.useBillingBtn}
                     </button>
@@ -1073,14 +1100,25 @@ export default function PosPage({ lang, user, currentBranch }) {
                       </span>
                     </div>
                   )}
-                  <div className="flex justify-between text-slate-400">
-                    <span>
-                      {t.vat} ({branchIsVat ? `${vatRate}%` : "0%"})
-                    </span>
-                    <span>
-                      {formatDecimalBaht(cartTotals.totalVat) ?? "0"} ฿
-                    </span>
-                  </div>
+                  {branchIsVat && cartTotals.totalVat > 0 && (
+                    <>
+                      <div className="flex justify-between text-xs text-slate-500 pt-1">
+                        <span>{t.netBeforeVat}</span>
+                        <span>
+                          {formatDecimalBaht(cartTotals.totalNetExclVat) ?? "0"}{" "}
+                          ฿
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-xs text-slate-500">
+                        <span>
+                          {t.vat} ({vatRate}%)
+                        </span>
+                        <span>
+                          {formatDecimalBaht(cartTotals.totalVat) ?? "0"} ฿
+                        </span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex justify-between text-lg font-bold text-amber-400 pt-2 border-t border-slate-800">
                     <span>{t.grandTotal}</span>
                     <span>
@@ -1352,7 +1390,9 @@ export default function PosPage({ lang, user, currentBranch }) {
                           {sale.customerName && ` • 👤 ${sale.customerName}`}
                           {sale.customerPhone && ` ${sale.customerPhone}`}
                         </p>
-                        {(sale.deliveryName || sale.deliveryAddress) && (
+                        {(sale.deliveryName ||
+                          sale.deliveryPhone ||
+                          sale.deliveryAddress) && (
                           <p className="text-[11px] text-sky-300/80 mt-0.5">
                             🚚 {t.deliverToLabel}: {sale.deliveryName}
                             {sale.deliveryPhone && ` (${sale.deliveryPhone})`}
@@ -1473,7 +1513,7 @@ export default function PosPage({ lang, user, currentBranch }) {
                         )}
                         {isVoided && sale.voidReason && (
                           <p className="text-red-300">
-                            {t.voidedReasonLabel}: {sale.voidReason}
+                            {t.voidReasonLabel}: {sale.voidReason}
                           </p>
                         )}
                       </div>

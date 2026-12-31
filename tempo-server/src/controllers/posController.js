@@ -733,7 +733,7 @@ export async function createSale(req, res) {
 
     const effectiveVatRate = branch.isVatRegistered ? VAT_RATE : 0;
 
-    // Validate and compute line-item pricing & VAT
+    // Validate and compute line-item pricing (VAT-inclusive retial price + back-calculated VAT)
     const preparedItems = [];
     let subtotal = 0;
     let totalDiscount = 0;
@@ -752,14 +752,23 @@ export async function createSale(req, res) {
         return res.status(400).json({ code: "INVALID_QUANTITY" });
       }
 
+      const itemIsVat = Boolean(branch.isVatRegistered && product.isVat);
+
+      const defaultUnitPrice =
+        product.sellingPrice !== null
+          ? itemIsVat
+            ? round2(
+                Number(product.sellingPrice) * (1 + effectiveVatRate / 100),
+              )
+            : Number(product.sellingPrice)
+          : NaN;
+
       const rawPrice =
         raw.unitPrice !== undefined &&
         raw.unitPrice !== null &&
         raw.unitPrice !== ""
           ? Number(raw.unitPrice)
-          : product.sellingPrice !== null
-            ? Number(product.sellingPrice)
-            : NaN;
+          : defaultUnitPrice;
 
       if (!Number.isFinite(rawPrice) || rawPrice < 0) {
         return res.status(400).json({ code: "INVALID_PRICE" });
@@ -778,13 +787,11 @@ export async function createSale(req, res) {
 
       const lineGross = round2(unitPrice * quantity);
       const discountAmount = round2(Math.min(rawDiscount, lineGross));
-      const netPreVat = round2(lineGross - discountAmount);
-
-      const itemIsVat = Boolean(branch.isVatRegistered && product.isVat);
-      const vatAmount = itemIsVat
-        ? round2((netPreVat * effectiveVatRate) / 100)
-        : 0;
-      const lineTotal = round2(netPreVat + vatAmount);
+      const lineTotal = round2(lineGross - discountAmount); // Exact Incl. VAT total
+      const netExcVat = itemIsVat
+        ? round2(lineTotal / (1 + effectiveVatRate / 100))
+        : lineTotal;
+      const vatAmount = itemIsVat ? round2(lineTotal - netExcVat) : 0;
 
       const deliverNow = raw.deliverNow !== false;
       const zoneId = clean(raw.zoneId);
@@ -837,7 +844,7 @@ export async function createSale(req, res) {
       });
     }
 
-    // Validate optional initial payment (supports $0 pay-on-delivery, deposit, or full payment)
+    // Validate optional initial payment (supports 0฿ pay-on-delivery, deposit, or full payment)
     let initialPayment = null;
     if (body.payment && Number(body.payment.amount) > 0) {
       const amount = round2(Number(body.payment.amount));
@@ -884,7 +891,7 @@ export async function createSale(req, res) {
 
     const now = new Date();
 
-    const createSaleId = await prisma.$transaction(async (tx) => {
+    const createdSaleId = await prisma.$transaction(async (tx) => {
       const orderNo = await generateSequenceNo(
         tx,
         "sale",
@@ -912,9 +919,9 @@ export async function createSale(req, res) {
           customerPhone: clean(body.customerPhone),
           customerTaxId: clean(body.customerTaxId),
           customerAddress: clean(body.customerAddress),
-          deliveryName: clean(body.deliverName),
-          deliveryPhone: clean(body.deliverPhone),
-          deliveryAddress: clean(body.deliverAddress),
+          deliveryName: clean(body.deliveyName),
+          deliveryPhone: clean(body.deliveryPhone),
+          deliveryAddress: clean(body.deliveryAddress),
           note: clean(body.note),
           soldById: req.user.id,
         },
@@ -995,7 +1002,7 @@ export async function createSale(req, res) {
     });
 
     const fullSale = await prisma.sale.findUnique({
-      where: { id: createSaleId },
+      where: { id: createdSaleId },
       select: SALE_SELECT,
     });
 
