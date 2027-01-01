@@ -81,7 +81,7 @@ const TEXT = {
     colTotalCost: "ต้นทุนรวม",
     colActions: "จัดการ",
     reservedLabel: "จอง",
-    avgCostShort: "ราคาต้นทุนเฉลี่ย",
+    avgCostShort: "ต้นทุนเฉลี่ย",
     lotCountLabel: "ล็อต",
     lotModalTitle: "รายละเอียดต้นทุนแยกตามล็อต",
     lotColCode: "เลขที่อ้างอิง / PO",
@@ -155,7 +155,7 @@ const TEXT = {
     colSerialNote: "หมายเหตุ / อัพเดทล่าสุด",
     warrantyUntil: "ระยะเวลารับประกัน",
     lowStockOnlyBtn: "⚠️ จำนวนสต็อกต่ำ",
-    lowStockBadge: "จำนวนสต็อกต่ำ",
+    lowStockBadge: "สต็อกต่ำ",
     branchTotalShort: "ยอดรวมสาขา",
     outOfStockTitle: "สินค้าหมดสต็อก (0) ที่ตั้งค่าแจ้งเตือนไว้สำหรับสาขานี้",
     minShort: "ขั้นต่ำ",
@@ -211,7 +211,7 @@ const TEXT = {
     colTotalCost: "Total Cost",
     colActions: "Actions",
     reservedLabel: "Reserved",
-    avgCostShort: "Avg",
+    avgCostShort: "Avg cost",
     lotCountLabel: "lot(s)",
     lotModalTitle: "FIFO Batch Lot Cost Breakdown",
     lotColCode: "Lot / PO Ref",
@@ -1378,6 +1378,18 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                             </span>
                           )}
                         </div>
+                      </td>
+
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full ${
+                            s.purpose === "FOR_SALE"
+                              ? "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20"
+                              : "bg-sky-500/10 text-sky-300 border border-sky-500/20"
+                          }`}
+                        >
+                          {stockPurposeLabel(s.purpose, lang)}
+                        </span>
                         <p className="text-xs text-slate-500 mt-0.5">
                           {productCategoryLabel(s.product.category, lang)}
                           {s.product.serialTracking !== "NONE" && (
@@ -1395,18 +1407,6 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                       </td>
 
                       <td className="px-5 py-4 whitespace-nowrap">
-                        <span
-                          className={`inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full ${
-                            s.purpose === "FOR_SALE"
-                              ? "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20"
-                              : "bg-sky-500/10 text-sky-300 border border-sky-500/20"
-                          }`}
-                        >
-                          {stockPurposeLabel(s.purpose, lang)}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 whitespace-nowrap">
                         <p className="font-bold text-slate-100">
                           {s.availableQty}{" "}
                           <span className="text-xs font-normal text-slate-400">
@@ -1421,8 +1421,8 @@ export default function InventoryPage({ lang, user, currentBranch }) {
                         {s.isLowStock && (
                           <p className="mt-1">
                             <span className="inline-flex items-center gap-1 rounded-md bg-red-500/20 border border-red-500/40 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
-                              ⚠️ {t.lowStockBadge} ({t.branchTotalShort}:{" "}
-                              {s.branchAvailableQty}/{s.effectiveMinStockQty}
+                              ⚠️ {t.lowStockBadge}: ({s.branchAvailableQty}/
+                              {s.effectiveMinStockQty}
                               {s.hasBranchMinOverride
                                 ? ` • ${t.minStockBranchTag}`
                                 : ""}

@@ -482,7 +482,7 @@ function computePaymentStatus(paidAmount, totalAmount) {
 export async function getPosOptions(req, res) {
   try {
     const branchId =
-      clean(req.query.branchID) || clean(req.headers["x-branch-id"]);
+      clean(req.query.branchId) || clean(req.headers["x-branch-id"]);
 
     const [branches, zones, rawProducts, rawStocks] = await Promise.all([
       prisma.branch.findMany({
@@ -601,7 +601,14 @@ export async function getPosOptions(req, res) {
 // ================================================================================
 export async function listSales(req, res) {
   try {
-    const { branchId, paymentStatus, fulfillmentStatus, status } = req.query;
+    const {
+      branchId,
+      paymentStatus,
+      fulfillmentStatus,
+      status,
+      startDate,
+      endDate,
+    } = req.query;
     const q = clean(req.query.search);
     const limit = Math.min(Number(req.query.limit) || 50, 200);
 
@@ -617,12 +624,27 @@ export async function listSales(req, res) {
       andConditions.push({ status });
     }
 
+    if (startDate || endDate) {
+      const createdAtFilter = {};
+      if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(String(startDate))) {
+        createdAtFilter.gte = new Date(`${startDate}T00:00:00.000+07:00`);
+      }
+      if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(String(endDate))) {
+        createdAtFilter.lte = new Date(`${endDate}T23:59:59.999+07:00`);
+      }
+      if (Object.keys(createdAtFilter).length > 0) {
+        andConditions.push({ createdAt: createdAtFilter });
+      }
+    }
+
     if (q) {
       andConditions.push({
         OR: [
           { orderNo: { contains: q, mode: "insensitive" } },
           { customerName: { contains: q, mode: "insensitive" } },
           { customerPhone: { contains: q, mode: "insensitive" } },
+          { deliveryName: { contains: q, mode: "insensitive" } },
+          { deliveryPhone: { contains: q, mode: "insensitive" } },
           {
             payments: {
               some: { receiptNo: { contains: q, mode: "insensitive" } },
@@ -652,14 +674,14 @@ export async function listSales(req, res) {
 
     const where = andConditions.length > 0 ? { AND: andConditions } : {};
 
-    const rawSales = await prisma.sale.findMany({
+    const sales = await prisma.sale.findMany({
       where,
-      take: limit,
       orderBy: { createdAt: "desc" },
+      take: limit,
       select: SALE_SELECT,
     });
 
-    res.json({ sales: rawSales.map(serializeSale) });
+    res.json({ sales: sales.map(serializeSale) });
   } catch (err) {
     console.error("listSales error:", err);
     res.status(500).json({ code: "SERVER_ERROR" });
@@ -919,7 +941,7 @@ export async function createSale(req, res) {
           customerPhone: clean(body.customerPhone),
           customerTaxId: clean(body.customerTaxId),
           customerAddress: clean(body.customerAddress),
-          deliveryName: clean(body.deliveyName),
+          deliveryName: clean(body.deliveryName),
           deliveryPhone: clean(body.deliveryPhone),
           deliveryAddress: clean(body.deliveryAddress),
           note: clean(body.note),
@@ -1394,7 +1416,7 @@ export async function voidSale(req, res) {
             toZoneId: item.zoneId,
             toPurpose: "FOR_SALE",
             unitCost: restoreCost,
-            referenceCode: `Void-${voidReason}`,
+            referenceCode: `VOID-${sale.orderNo}`,
             note: `Void Sale: ${voidReason}`,
             createdById: req.user.id,
           },

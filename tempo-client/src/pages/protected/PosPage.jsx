@@ -21,6 +21,7 @@ import {
 } from "../../lib/userLabels.js";
 import { posErrorMessage } from "../../lib/posErrors.js";
 import { formatDateTime } from "../../lib/date.js";
+import ActionModal from "../../components/ActionModal.jsx";
 import {
   SerialPickerField,
   RecordPaymentModal,
@@ -86,10 +87,16 @@ const TEXT = {
     paymentNoteLabel: "หมายเหตุใบเสร็จ (ต.ย. มัดจำ 30%, งวดที่ 1/3)",
     submitSale: "✅ ยืนยันเปิดใบสั่งขาย",
     submittingSale: "กำลังบันทึกเปิดบิล...",
+    confirmSoTitle: "ยืนยันเปิดใบสั่งขาย (SO)",
+    confirmSoBtn: "ยืนยันเปิดบิล",
+    cancel: "ยกเลิก",
     saleCreateBanner: "เปิดใบสั่งขายสำเร็จ:",
     viewOrderBtn: "ดูรายการใบสั่งขาย ➔",
     orderSearch:
       "ค้นหาจากเลขที่ใบสั่งขาย-SO, เลขที่ใบเสร็จ-RC, ชื่อลูกค้า, โทรศัพท์, หมายเลขเครื่อง...",
+    startDateLabel: "ตั้งแต่วันที่",
+    endDateLabel: "ถึงวันที่",
+    clearDatesBtn: "ล้างวันที่",
     allPayStatus: "ทุกสถานะชำระเงิน",
     allFulfillStatus: "ทุกสถานะการส่งสินค้า",
     allSaleStatus: "ทุกสถานะบิล",
@@ -161,10 +168,16 @@ const TEXT = {
     paymentRefLabel: "Slip Ref / Approval Code (Optional)",
     paymentNoteLabel: "Receipt Note (e.g. 30% Deposit, Payment 1/3)",
     submitSale: "✅ Confirm Sales Order",
-    submittingSale: "Create Order...",
+    submittingSale: "Creating Order...",
+    confirmSoTitle: "Confirm New Sales Order (SO)",
+    confirmSoBtn: "Confirm & Create Order",
+    cancel: "Cancel",
     saleCreateBanner: "Sales Order created:",
     viewOrderBtn: "View Sales Orders ➔",
     orderSearch: "Search SO No., Receipt RC, Customer, phone, or S/N...",
+    startDateLabel: "From date",
+    endDateLabel: "To date",
+    clearDatesBtn: "Clear dates",
     allPayStatus: "All payment statuses",
     allFulfillStatus: "All delivery statuses",
     allSaleStatus: "All order statuses",
@@ -232,6 +245,7 @@ export default function PosPage({ lang, user, currentBranch }) {
   const [cashReceived, setCashReceived] = useState("");
   const [paymentRef, setPaymentRef] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
+  const [confirmCheckout, setConfirmCheckout] = useState(false);
   const [submittingSale, setSubmittingSale] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [lastCreatedSale, setLastCreatedSale] = useState(null);
@@ -245,6 +259,8 @@ export default function PosPage({ lang, user, currentBranch }) {
     paymentStatus: "",
     fulfillmentStatus: "",
     status: "",
+    startDate: "",
+    endDate: "",
     search: "",
   });
 
@@ -290,6 +306,8 @@ export default function PosPage({ lang, user, currentBranch }) {
       paymentStatus: orderFilters.paymentStatus,
       fulfillmentStatus: orderFilters.fulfillmentStatus,
       status: orderFilters.status,
+      startDate: orderFilters.startDate,
+      endDate: orderFilters.endDate,
       search: orderFilters.search,
       limit: 60,
     })
@@ -485,10 +503,14 @@ export default function PosPage({ lang, user, currentBranch }) {
     }));
   }
 
-  async function handleCheckout(e) {
+  function handleCheckout(e) {
     e.preventDefault();
     if (!canWriteBranch || cart.length === 0) return;
+    setCheckoutError("");
+    setConfirmCheckout(true);
+  }
 
+  async function executeCheckout() {
     setSubmittingSale(true);
     setCheckoutError("");
 
@@ -529,6 +551,7 @@ export default function PosPage({ lang, user, currentBranch }) {
       };
 
       const data = await createSale(payload);
+      setConfirmCheckout(false);
       setLastCreatedSale(data.sale);
       setCart([]);
       setCustomer({
@@ -548,6 +571,7 @@ export default function PosPage({ lang, user, currentBranch }) {
       setPaymentNote("");
       setReloadKey((k) => k + 1);
     } catch (err) {
+      setConfirmCheckout(false);
       setCheckoutError(posErrorMessage(err, lang));
     } finally {
       setSubmittingSale(false);
@@ -652,12 +676,24 @@ export default function PosPage({ lang, user, currentBranch }) {
             {/* Left: Product Catalog (5 cols) */}
             <div className="lg:col-span-5 space-y-4">
               <div className="flex gap-2">
-                <input
-                  value={catalogSearch}
-                  onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder={t.catalogSearch}
-                  className={`${selectClass} flex-1`}
-                />
+                <div className="relative flex-1">
+                  <input
+                    value={catalogSearch}
+                    onChange={(e) => setCatalogSearch(e.target.value)}
+                    placeholder={t.catalogSearch}
+                    className={`${selectClass} w-full pr-10`}
+                  />
+                  {catalogSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCatalogSearch("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/40 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                      title="Clear search"
+                    >
+                      X
+                    </button>
+                  )}
+                </div>
                 <select
                   value={catalogCategory}
                   onChange={(e) => setCatalogCategory(e.target.value)}
@@ -1252,13 +1288,66 @@ export default function PosPage({ lang, user, currentBranch }) {
       {tab === "orders" && (
         <div className="space-y-5">
           {/* Filters */}
-          <div className="flex flex-wrap gap-3">
-            <input
-              value={orderSearch}
-              onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder={t.orderSearch}
-              className={`${selectClass} flex-1 min-w-60`}
-            />
+          <div className="flex flex-wrap gap-3 items-center">
+            <div className="relative flex-1 min-w-60">
+              <input
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder={t.orderSearch}
+                className={`${selectClass} w-full pr-10`}
+              />
+              {orderSearch && (
+                <button
+                  type="button"
+                  onClick={() => setOrderSearch("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/40 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                  title="Clear search"
+                >
+                  X
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                aria-label={t.startDateLabel}
+                value={orderFilters.startDate}
+                onChange={(e) => {
+                  setOrdersLoading(true);
+                  setOrderFilters((f) => ({ ...f, startDate: e.target.value }));
+                }}
+                className={selectClass}
+              />
+              <span className="text-xs text-slate-500">—</span>
+              <input
+                type="date"
+                aria-label={t.endDateLabel}
+                value={orderFilters.endDate}
+                onChange={(e) => {
+                  setOrdersLoading(true);
+                  setOrderFilters((f) => ({ ...f, endDate: e.target.value }));
+                }}
+                className={selectClass}
+              />
+              {(orderFilters.startDate || orderFilters.endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrdersLoading(true);
+                    setOrderFilters((f) => ({
+                      ...f,
+                      startDate: "",
+                      endDate: "",
+                    }));
+                  }}
+                  className="px-2.5 py-2 rounded-xl border border-red-500/30 bg-red-500/10 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition cursor-pointer"
+                >
+                  ✕ {t.clearDatesBtn}
+                </button>
+              )}
+            </div>
+
             <select
               value={orderFilters.paymentStatus}
               onChange={(e) => {
@@ -1547,7 +1636,27 @@ export default function PosPage({ lang, user, currentBranch }) {
         </div>
       )}
 
-      {/* Modals */}
+      {/* Confirm New SO Modal */}
+      <ActionModal
+        open={confirmCheckout}
+        variant="warning"
+        title={t.confirmSoTitle}
+        badge={`${cart.length} ${lang === "th" ? "รายการ" : "item(s)"}`}
+        heading={`${t.grandTotal}: ${formatDecimalBaht(cartTotals.grandTotal) ?? "0"} ฿`}
+        message={
+          payMode === "LATER"
+            ? t.payModeLater
+            : `${paymentMethodLabel(paymentMethod, lang)} — ${formatDecimalBaht(effectivePayAmount) ?? "0"} ฿`
+        }
+        cancelLabel={t.cancel}
+        confirmLabel={t.confirmSoBtn}
+        busy={submittingSale}
+        busyLabel={t.submittingSale}
+        onCancel={() => setConfirmCheckout(false)}
+        onConfirm={executeCheckout}
+      />
+
+      {/* Order Action Modals */}
       {payTarget && (
         <RecordPaymentModal
           key={payTarget.id}

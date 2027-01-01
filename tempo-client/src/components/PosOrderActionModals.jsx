@@ -52,6 +52,10 @@ const TEXT = {
     cancel: "ยกเลิก",
     customerLabel: "ลูกค้า",
     deliverToLabel: "ที่จัดส่ง",
+    backToEdit: "⬅️ กลับไปแก้ไข",
+    confirmStepTitle: "ตรวจสอบความถูกต้องก่อนยืนยัน",
+    confirmPayBtn: "✅ ยืนยันออกใบเสร็จรับเงิน",
+    confirmDeliverBtn: "✅ ยืนยันส่งมอบ & ตัดสต็อก",
   },
   en: {
     snSelectLabel: "Select Serial Number(s) in this zone",
@@ -89,6 +93,10 @@ const TEXT = {
     cancel: "Cancel",
     customerLabel: "Customer",
     deliverToLabel: "Deliver to",
+    backToEdit: "⬅️ Back to edit",
+    confirmStepTitle: "Please review details before confirming",
+    confirmPayBtn: "✅ Confirm & Issue Receipt",
+    confirmDeliverBtn: "✅ Confirm Delivery & Deduct Stock",
   },
 };
 
@@ -261,6 +269,7 @@ export function RecordPaymentModal({ sale, lang, onClose, onSuccess }) {
   const [receivedAmount, setReceivedAmount] = useState("");
   const [paymentRef, setPaymentRef] = useState("");
   const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -275,6 +284,29 @@ export function RecordPaymentModal({ sale, lang, onClose, onSuccess }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+
+    if (!confirming) {
+      if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+        setError(posErrorMessage({ code: "INVALID_PAYMENT_AMOUNT" }, lang));
+        return;
+      }
+      if (numericAmount > Number(sale.balanceDue) + 0.01) {
+        setError(posErrorMessage({ code: "PAYMENT_EXCEEDS_BALANCE" }, lang));
+        return;
+      }
+      if (
+        paymentMethod === "CASH" &&
+        receivedAmount !== "" &&
+        numericReceived < numericAmount
+      ) {
+        setError(posErrorMessage({ code: "INSUFFICIENT_CASH_RECEIVED" }, lang));
+        return;
+      }
+      setError("");
+      setConfirming(true);
+      return;
+    }
+
     setSubmitting(true);
     setError("");
     try {
@@ -289,6 +321,7 @@ export function RecordPaymentModal({ sale, lang, onClose, onSuccess }) {
       });
       onSuccess(data);
     } catch (err) {
+      setConfirming(false);
       setError(posErrorMessage(err, lang));
     } finally {
       setSubmitting(false);
@@ -336,87 +369,106 @@ export function RecordPaymentModal({ sale, lang, onClose, onSuccess }) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4" noValidate>
-          <label className="block">
-            <span className="block text-xs text-slate-400 mb-1.5">
-              {t.payAmount} <span className="text-amber-400">*</span>
-            </span>
-            <input
-              type="number"
-              min="0.01"
-              max={sale.balanceDue}
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-
-          <div>
-            <span className="block text-xs text-slate-400 mb-1.5">
-              {t.payMethod}
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              {PAYMENT_METHODS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setPaymentMethod(m)}
-                  className={`py-2 px-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
-                    paymentMethod === m
-                      ? "border-amber-400 bg-amber-400/15 text-amber-300"
-                      : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700"
-                  }`}
-                >
-                  {paymentMethodLabel(m, lang)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {paymentMethod === "CASH" && (
+          <fieldset
+            disabled={confirming}
+            className="space-y-4 disabled:opacity-60"
+          >
             <label className="block">
               <span className="block text-xs text-slate-400 mb-1.5">
-                {t.payCashReceived}
+                {t.payAmount} <span className="text-amber-400">*</span>
               </span>
               <input
                 type="number"
-                min="0"
+                min="0.01"
+                max={sale.balanceDue}
                 step="0.01"
-                value={receivedAmount}
-                onChange={(e) => setReceivedAmount(e.target.value)}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
                 className={inputClass}
               />
-              {changePreview !== null && (
-                <p className="text-xs text-emerald-300 font-semibold mt-1">
-                  {t.payChange}: {formatDecimalBaht(changePreview)} ฿
-                </p>
-              )}
             </label>
-          )}
 
-          {paymentMethod !== "CASH" && (
+            <div>
+              <span className="block text-xs text-slate-400 mb-1.5">
+                {t.payMethod}
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {PAYMENT_METHODS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPaymentMethod(m)}
+                    className={`py-2 px-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                      paymentMethod === m
+                        ? "border-amber-400 bg-amber-400/15 text-amber-300"
+                        : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700"
+                    }`}
+                  >
+                    {paymentMethodLabel(m, lang)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {paymentMethod === "CASH" && (
+              <label className="block">
+                <span className="block text-xs text-slate-400 mb-1.5">
+                  {t.payCashReceived}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={receivedAmount}
+                  onChange={(e) => setReceivedAmount(e.target.value)}
+                  className={inputClass}
+                />
+                {changePreview !== null && (
+                  <p className="text-xs text-emerald-300 font-semibold mt-1">
+                    {t.payChange}: {formatDecimalBaht(changePreview)} ฿
+                  </p>
+                )}
+              </label>
+            )}
+
+            {paymentMethod !== "CASH" && (
+              <label className="block">
+                <span className="block text-xs text-slate-400 mb-1.5">
+                  {t.payRef}
+                </span>
+                <input
+                  value={paymentRef}
+                  onChange={(e) => setPaymentRef(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+            )}
+
             <label className="block">
               <span className="block text-xs text-slate-400 mb-1.5">
-                {t.payRef}
+                {t.payNote}
               </span>
               <input
-                value={paymentRef}
-                onChange={(e) => setPaymentRef(e.target.value)}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
                 className={inputClass}
               />
             </label>
-          )}
+          </fieldset>
 
-          <label className="block">
-            <span className="block text-xs text-slate-400 mb-1.5">
-              {t.payNote}
-            </span>
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className={inputClass}
-            />
-          </label>
+          {confirming && (
+            <div className="rounded-xl border border-amber-400/50 bg-amber-400/10 p-3.5 text-xs text-amber-200 space-y-1">
+              <p className="font-bold">⚠️ {t.confirmStepTitle}</p>
+              <p>
+                {paymentMethodLabel(paymentMethod, lang)} —{" "}
+                <strong className="text-emerald-300">
+                  {formatDecimalBaht(numericAmount)} ฿
+                </strong>
+                {changePreview !== null &&
+                  ` (${t.payChange}: ${formatDecimalBaht(changePreview)} ฿)`}
+              </p>
+            </div>
+          )}
 
           {error && (
             <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
@@ -427,17 +479,21 @@ export function RecordPaymentModal({ sale, lang, onClose, onSuccess }) {
           <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => (confirming ? setConfirming(false) : onClose())}
               className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 transition cursor-pointer"
             >
-              {t.cancel}
+              {confirming ? t.backToEdit : t.cancel}
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="px-5 py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-bold hover:bg-emerald-300 disabled:opacity-50 transition cursor-pointer"
             >
-              {submitting ? t.paySaving : t.paySubmit}
+              {submitting
+                ? t.paySaving
+                : confirming
+                  ? t.confirmPayBtn
+                  : t.paySubmit}
             </button>
           </div>
         </form>
@@ -469,23 +525,54 @@ export function DeliverSaleItemModal({
       ? String(item.warrantyMonths)
       : "",
   );
+  const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  const selectedZoneStock = zoneStocks.find((zs) => zs.zoneId === zoneId);
+  const numericQty = Number(quantity);
+
   async function handleSubmit(e) {
     e.preventDefault();
+
+    if (!confirming) {
+      if (!zoneId) {
+        setError(posErrorMessage({ code: "ZONE_REQUIRED_FOR_DELIVERY" }, lang));
+        return;
+      }
+      if (
+        !Number.isInteger(numericQty) ||
+        numericQty < 1 ||
+        numericQty > remainingQty
+      ) {
+        setError(posErrorMessage({ code: "INVALID_QUANTITY" }, lang));
+        return;
+      }
+      if (
+        item.product.serialTracking !== "NONE" &&
+        serialNumbers.length !== numericQty
+      ) {
+        setError(posErrorMessage({ code: "SERIAL_NUMBERS_REQUIRED" }, lang));
+        return;
+      }
+      setError("");
+      setConfirming(true);
+      return;
+    }
+
     setSubmitting(true);
     setError("");
     try {
       const data = await deliverSaleItem(sale.id, item.id, {
         zoneId,
-        quantity: Number(quantity),
+        quantity: numericQty,
         serialNumbers,
         warrantyMonths:
           hasWarranty && warrantyMonths !== "" ? Number(warrantyMonths) : null,
       });
       onSuccess(data);
     } catch (err) {
+      setConfirming(false);
       setError(posErrorMessage(err, lang));
     } finally {
       setSubmitting(false);
@@ -545,78 +632,104 @@ export function DeliverSaleItemModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4" noValidate>
-          <label className="block">
-            <span className="block text-xs text-slate-400 mb-1.5">
-              {t.deliverZone} <span className="text-amber-400">*</span>
-            </span>
-            {zoneStocks.length === 0 ? (
-              <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2.5">
-                {t.deliverNoStock}
-              </p>
-            ) : (
-              <select
-                value={zoneId}
-                onChange={(e) => {
-                  setZoneId(e.target.value);
-                  setSerialNumbers([]);
-                }}
-                className={inputClass}
-              >
-                {zoneStocks.map((zs) => (
-                  <option key={zs.zoneId} value={zs.zoneId}>
-                    🚪 {zs.zone.code} — {zoneName(zs.zone, lang)} (
-                    {zs.availableQty} {productUnit(item.product, lang)})
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
-
-          <div
-            className={`grid ${hasWarranty ? "sm:grid-cols-2" : "grid-cols-1"} gap-4`}
+          <fieldset
+            disabled={confirming}
+            className="space-y-4 disabled:opacity-60"
           >
             <label className="block">
               <span className="block text-xs text-slate-400 mb-1.5">
-                {t.deliverQty} <span className="text-amber-400">*</span>
+                {t.deliverZone} <span className="text-amber-400">*</span>
               </span>
-              <input
-                type="number"
-                min="1"
-                max={remainingQty}
-                step="1"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                className={inputClass}
-              />
+              {zoneStocks.length === 0 ? (
+                <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2.5">
+                  {t.deliverNoStock}
+                </p>
+              ) : (
+                <select
+                  value={zoneId}
+                  onChange={(e) => {
+                    setZoneId(e.target.value);
+                    setSerialNumbers([]);
+                  }}
+                  className={inputClass}
+                >
+                  {zoneStocks.map((zs) => (
+                    <option key={zs.zoneId} value={zs.zoneId}>
+                      🚪 {zs.zone.code} — {zoneName(zs.zone, lang)} (
+                      {zs.availableQty} {productUnit(item.product, lang)})
+                    </option>
+                  ))}
+                </select>
+              )}
             </label>
 
-            {hasWarranty && (
+            <div
+              className={`grid ${hasWarranty ? "sm:grid-cols-2" : "grid-cols-1"} gap-4`}
+            >
               <label className="block">
                 <span className="block text-xs text-slate-400 mb-1.5">
-                  {t.deliverWarranty}
+                  {t.deliverQty} <span className="text-amber-400">*</span>
                 </span>
                 <input
                   type="number"
-                  min="0"
+                  min="1"
+                  max={remainingQty}
                   step="1"
-                  value={warrantyMonths}
-                  onChange={(e) => setWarrantyMonths(e.target.value)}
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
                   className={inputClass}
                 />
               </label>
-            )}
-          </div>
 
-          <SerialPickerField
-            key={`${sale.branchId}:${zoneId}:${item.productId}`}
-            branchId={sale.branchId}
-            zoneId={zoneId}
-            product={item.product}
-            quantity={Number(quantity) || 1}
-            selectedSerials={serialNumbers}
-            onChange={setSerialNumbers}
-            lang={lang}
-          />
+              {hasWarranty && (
+                <label className="block">
+                  <span className="block text-xs text-slate-400 mb-1.5">
+                    {t.deliverWarranty}
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={warrantyMonths}
+                    onChange={(e) => setWarrantyMonths(e.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+              )}
+            </div>
+
+            <SerialPickerField
+              key={`${sale.branchId}:${zoneId}:${item.productId}`}
+              branchId={sale.branchId}
+              zoneId={zoneId}
+              product={item.product}
+              quantity={Number(quantity) || 1}
+              selectedSerials={serialNumbers}
+              onChange={setSerialNumbers}
+              lang={lang}
+            />
+          </fieldset>
+
+          {confirming && (
+            <div className="rounded-xl border border-amber-400/50 bg-amber-400/10 p-3.5 text-xs text-amber-200 space-y-1">
+              <p className="font-bold">⚠️ {t.confirmStepTitle}</p>
+              <p>
+                🚪{" "}
+                {selectedZoneStock
+                  ? `${selectedZoneStock.zone.code} — ${zoneName(selectedZoneStock.zone, lang)}`
+                  : "-"}{" "}
+                •{" "}
+                <strong className="text-emerald-300">
+                  ×{numericQty} {productUnit(item.product, lang)}
+                </strong>
+              </p>
+              {serialNumbers.length > 0 && (
+                <p className="font-mono text-[11px] text-amber-300">
+                  S/N: {serialNumbers.join(", ")}
+                </p>
+              )}
+            </div>
+          )}
 
           {error && (
             <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
@@ -627,17 +740,21 @@ export function DeliverSaleItemModal({
           <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => (confirming ? setConfirming(false) : onClose())}
               className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 transition cursor-pointer"
             >
-              {t.cancel}
+              {confirming ? t.backToEdit : t.cancel}
             </button>
             <button
               type="submit"
               disabled={submitting || !zoneId}
               className="px-5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50 transition cursor-pointer"
             >
-              {submitting ? t.deliverSaving : t.deliverSubmit}
+              {submitting
+                ? t.deliverSaving
+                : confirming
+                  ? t.confirmDeliverBtn
+                  : t.deliverSubmit}
             </button>
           </div>
         </form>

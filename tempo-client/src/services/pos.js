@@ -11,6 +11,8 @@ export function fetchSales({
   fulfillmentStatus = "",
   status = "",
   search = "",
+  startDate = "",
+  endDate = "",
   limit = 50,
 } = {}) {
   const params = new URLSearchParams();
@@ -19,10 +21,12 @@ export function fetchSales({
   if (fulfillmentStatus) params.set("fulfillmentStatus", fulfillmentStatus);
   if (status) params.set("status", status);
   if (search) params.set("search", search);
+  if (startDate) params.set("startDate", startDate);
+  if (endDate) params.set("endDate", endDate);
   if (limit) params.set("limit", String(limit));
 
   const qs = params.toString();
-  return apiFetch(`/api/pos/sales/${qs ? `?${qs}` : ""}`);
+  return apiFetch(`/api/pos/sales${qs ? `?${qs}` : ""}`);
 }
 
 export function fetchSale(id) {

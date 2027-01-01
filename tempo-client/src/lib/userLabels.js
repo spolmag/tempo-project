@@ -239,14 +239,14 @@ export const SERIAL_TRACKING_LABELS = {
 
 export const SERIAL_TRACKING_SHORT_LABELS = {
   th: {
-    NONE: "ไม่มีหมายเลขเครื่อง",
-    AT_SALE: "ระบุหมายเลขเครื่องในการขาย/โอนเป็นอุปกรณ์",
-    ALWAYS: "ต้องระบุหมายเลขเครื่องในทุกขั้นตอน",
+    NONE: "No S/N",
+    AT_SALE: "S/N-LOT",
+    ALWAYS: "S/N",
   },
   en: {
     NONE: "No S/N",
-    AT_SALE: "S/N at Sale/Asset",
-    ALWAYS: "Strict S/N",
+    AT_SALE: "S/N-LOT",
+    ALWAYS: "S/N",
   },
 };
 
@@ -262,12 +262,12 @@ export const STOCK_PURPOSES = ["FOR_SALE", "EQUIPMENT"];
 
 export const STOCK_PURPOSE_LABELS = {
   th: {
-    FOR_SALE: "สินค้าสำหรับขาย",
-    EQUIPMENT: "อุปกรณ์การเรียน / ทรัพย์สิน",
+    FOR_SALE: "สต็อกขาย",
+    EQUIPMENT: "อุปกรณ์/ทรัพย์สิน",
   },
   en: {
     FOR_SALE: "For sale",
-    EQUIPMENT: "School Equipment / Asset",
+    EQUIPMENT: "Equipment / Asset",
   },
 };
 
