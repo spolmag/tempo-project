@@ -157,6 +157,9 @@ const SALE_SELECT = {
       isVatRegistered: true,
     },
   },
+  customer: {
+    select: { id: true, code: true, type: true, name: true, phone: true },
+  },
   items: {
     orderBy: { createdAt: "asc" },
     select: {
@@ -608,6 +611,7 @@ export async function listSales(req, res) {
       status,
       startDate,
       endDate,
+      customerId,
     } = req.query;
     const q = clean(req.query.search);
     const limit = Math.min(Number(req.query.limit) || 50, 200);
@@ -636,7 +640,7 @@ export async function listSales(req, res) {
         andConditions.push({ createdAt: createdAtFilter });
       }
     }
-
+    if (customerId) andConditions.push({ customerId });
     if (q) {
       andConditions.push({
         OR: [

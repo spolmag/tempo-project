@@ -492,12 +492,14 @@ model Sale {
   updatedAt       DateTime        @updatedAt
 
   branch          Branch          @relation(fields: [branchId], references: [id])
+  customer        Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items           SaleItem[]
   payments        SalePayment[]
 
   @@index([branchId, createdAt])
   @@index([branchId, paymentStatus])
   @@index([branchId, fulfillmentStatus])
+  @@index([customerId])
   @@index([customerPhone])
   @@map("sales")
 }
@@ -558,4 +560,40 @@ model SalePayment {
   @@index([saleId, paidAt])
   @@index([branchId, paidAt])
   @@map("sale_payments")
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  COMPANY
+}
+
+model Customer {
+  id        String          @id @default(cuid())
+  code      String          @unique
+  type      CustomerType    @default(INDIVIDUAL)
+  name      String
+  phone     String?
+  email     String?
+  lineId    String?         @map("line_id")
+  taxId     String?         @map("tax_id")
+  taxBranchNo String?       @map("tax_branch_no")
+  billingAddress  String?   @map("billing_address")
+  deliveryName    String?   @map("delivery_name")
+  deliveryPhone   String?   @map("delivery_phone")
+  deliveryAddress String?   @map("delivery_address")
+  note      String?
+  userId    String?         @unique @map("user_id")
+  isActive  Boolean         @default(true)  @map("is_active")
+
+  createdById   String?     @map("created_by_id")
+  updatedById   String?     @map("updated_by_id")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt  @map("updated_at")
+
+  sales     Sale[]
+
+  @@index([name])
+  @@index([phone])
+  @@index([taxId])
+  @@map("customers")
 }
