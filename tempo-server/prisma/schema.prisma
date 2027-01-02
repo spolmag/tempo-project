@@ -578,9 +578,6 @@ model Customer {
   taxId     String?         @map("tax_id")
   taxBranchNo String?       @map("tax_branch_no")
   billingAddress  String?   @map("billing_address")
-  deliveryName    String?   @map("delivery_name")
-  deliveryPhone   String?   @map("delivery_phone")
-  deliveryAddress String?   @map("delivery_address")
   note      String?
   userId    String?         @unique @map("user_id")
   isActive  Boolean         @default(true)  @map("is_active")
@@ -590,10 +587,28 @@ model Customer {
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt  @map("updated_at")
 
+  deliveryAddresses CustomerDeliveryAddress[]
   sales     Sale[]
 
   @@index([name])
   @@index([phone])
   @@index([taxId])
   @@map("customers")
+}
+
+model CustomerDeliveryAddress {
+  id            String        @id @default(cuid())
+  customerId    String        @map("customer_id")
+  label         String
+  recipientName String?       @map("recipient_name")
+  reciPhone     String?       @map("recipient_phone")
+  address       String
+  isDefault     Boolean       @default(false) @map("is_default")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt  @map("updated_at")
+
+  customer      Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_delivery_addresses")
 }

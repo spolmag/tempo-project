@@ -18,6 +18,39 @@ function toNum(val) {
   return val !== null && val !== undefined ? Number(val) : null;
 }
 
+function cleanDeliveryAddresses(raw) {
+  if (!Array.isArray(raw)) return [];
+  const cleaned = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const address = clean(item.address);
+    const label = clean(item.label);
+    if (!address && !label) continue;
+    cleaned.push({
+      label: label || "ที่อยู่จัดส่ง",
+      recipientName: clean(item.recipientName),
+      recipientPhone: clean(item.recipientPhone),
+      address: address || "",
+      isDefault: Boolean(item.isDefault),
+    });
+  }
+
+  // Guarantee exactly one default when list is non-empty
+  if (cleaned.length > 0) {
+    let foundDefault = false;
+    for (const addr of cleaned) {
+      if (addr.isDefault && !foundDefault) {
+        foundDefault = true;
+      } else {
+        addr.isDefault = false;
+      }
+    }
+    if (!foundDefault) cleaned[0].isDefault = true;
+  }
+
+  return cleaned;
+}
+
 async function generateCustomerCode(tx) {
   const prefix = "CUS-";
   const latest = await tx.customer.findFirst({
@@ -101,15 +134,6 @@ function readCustomerInput(body, { partial = false } = {}) {
   if (!partial || has("billingAddress")) {
     data.billingAddress = clean(body.billingAddress);
   }
-  if (!partial || has("deliveryName")) {
-    data.deliveryName = clean(body.deliveryName);
-  }
-  if (!partial || has("deliveryPhone")) {
-    data.deliveryPhone = clean(body.deliveryPhone);
-  }
-  if (!partial || has("deliveryAddress")) {
-    data.deliveryAddress = clean(body.deliveryAddress);
-  }
   if (!partial || has("note")) {
     data.note = clean(body.note);
   }
@@ -128,9 +152,17 @@ const CUSTOMER_SELECT = {
   taxId: true,
   taxBranchNo: true,
   billingAddress: true,
-  deliveryName: true,
-  deliveryPhone: true,
-  deliveryAddress: true,
+  deliveryAddresses: {
+    orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      label: true,
+      recipientName: true,
+      recipientPhone: true,
+      address: true,
+      isDefault: true,
+    },
+  },
   note: true,
   userId: true,
   isActive: true,
@@ -285,12 +317,16 @@ export async function createCustomer(req, res) {
 
     const customer = await prisma.$transaction(async (tx) => {
       const code = await generateCustomerCode(tx);
+      const addresses = cleanDeliveryAddresses(req.body?.deliveryAddresses);
       return tx.customer.create({
         data: {
           ...data,
           code,
           createdById: req.user.id,
           updatedById: req.user.id,
+          ...(addresses.length > 0
+            ? { deliveryAddresses: { create: addresses } }
+            : {}),
         },
         select: CUSTOMER_SELECT,
       });
@@ -317,13 +353,28 @@ export async function updateCustomer(req, res) {
     });
     if (error) return res.status(400).json(error);
 
-    const customer = await prisma.customer.update({
-      where: { id },
-      data: {
-        ...data,
-        updatedById: req.user.id,
-      },
-      select: CUSTOMER_SELECT,
+    const hasAddresses = req.body?.deliveryAddresses !== undefined;
+    const addresses = hasAddresses
+      ? cleanDeliveryAddresses(req.body.deliveryAddresses)
+      : null;
+
+    const customer = await prisma.$transaction(async (tx) => {
+      if (hasAddresses) {
+        await tx.customerDeliveryAddress.deleteMany({
+          where: { customerId: id },
+        });
+      }
+      return tx.customer.update({
+        where: { id },
+        data: {
+          ...data,
+          updatedById: req.user.id,
+          ...(hasAddresses && addresses.length > 0
+            ? { deliveryAddresses: { create: addresses } }
+            : {}),
+        },
+        select: CUSTOMER_SELECT,
+      });
     });
 
     res.json({ customer });

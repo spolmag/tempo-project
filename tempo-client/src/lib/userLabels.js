@@ -426,3 +426,20 @@ export const SALE_STATUS_LABELS = {
 export function saleStatusLabel(status, lang = "th") {
   return SALE_STATUS_LABELS[lang]?.[status] ?? status;
 }
+
+export const CUSTOMER_TYPES = ["INDIVIDUAL", "COMPANY"];
+
+export const CUSTOMER_TYPE_LABELS = {
+  th: {
+    INDIVIDUAL: "👤 บุคคลธรรมดา",
+    COMPANY: "🏢 บริษัท / นิติบุคคล",
+  },
+  en: {
+    INDIVIDUAL: "👤 Individual",
+    COMPANY: "🏢 Company / Org",
+  },
+};
+
+export function customerTypeLabel(type, lang = "th") {
+  return CUSTOMER_TYPE_LABELS[lang]?.[type] ?? type;
+}
